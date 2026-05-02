@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.4">
+<title>iSUKURa — Sign In</title>
+{% load static %}
+<link rel="stylesheet" href="{% static 'css/base.css' %}">
+<script>(function(){ document.documentElement.setAttribute('data-theme', localStorage.getItem('isukura_theme')||'light'); })();</script>
+<style>
+body {
+  background: linear-gradient(135deg, #0f172a 0%, #1a3a5c 45%, #0a4d2e 100%);
+  display: flex; align-items: center; justify-content: center;
+  min-height: 100vh; padding: 16px;
+}
+.login-wrap { width: 100%; max-width: 400px; }
+.brand { text-align: center; margin-bottom: 28px; }
+.brand .big-logo {
+  width: 76px; height: 76px; margin: 0 auto 14px;
+  background: rgba(255,255,255,0.12);
+  border: 2px solid rgba(255,255,255,0.25);
+  border-radius: 22px; display: flex; align-items: center;
+  justify-content: center; font-size: 34px;
+  backdrop-filter: blur(8px);
+}
+.brand h1 {
+  font-family: 'Syne', sans-serif; font-size: 30px; font-weight: 800;
+  background: linear-gradient(90deg, #60a5fa, #34d399);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text; letter-spacing: -0.5px;
+}
+.brand p { color: rgba(255,255,255,0.6); font-size: 14px; margin-top: 4px; }
+.login-card {
+  background: var(--surface); border-radius: var(--radius-xl);
+  padding: 32px 28px; box-shadow: 0 24px 64px rgba(0,0,0,0.35);
+  border: 1px solid var(--border);
+}
+.step { display: none; }
+.step.active { display: block; animation: fadeUp 0.25s ease; }
+.otp-box {
+  background: var(--primary-pale); border: 1.5px solid var(--primary);
+  border-radius: var(--radius); padding: 14px 18px; margin: 14px 0;
+}
+.otp-box .ob-label { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px; color: var(--primary); margin-bottom: 6px; }
+.otp-box .ob-code { font-family: 'Syne', sans-serif; font-size: 34px; font-weight: 800; color: var(--primary); letter-spacing: 8px; }
+.otp-inputs { display: flex; gap: 8px; justify-content: center; margin: 18px 0; }
+.otp-inputs input {
+  width: 46px; height: 52px; text-align: center;
+  font-family: 'Syne', sans-serif; font-size: 22px; font-weight: 800;
+  border: 2px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); color: var(--text);
+  outline: none; transition: border-color 0.18s;
+}
+.otp-inputs input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(59,130,246,0.15); }
+.dm-row { position: absolute; top: 14px; right: 14px; }
+.step-title { font-size: 20px; font-weight: 800; margin-bottom: 4px; }
+.step-sub { font-size: 13px; color: var(--text-muted); margin-bottom: 20px; }
+.link-btn { background: none; border: none; color: var(--primary); cursor: pointer; font-size: 13px; font-weight: 600; text-decoration: underline; }
+.link-btn:disabled { color: var(--text-muted); text-decoration: none; }
+#msg1, #msg2 { display: none; }
+</style>
+</head>
+<body>
+<div class="login-wrap">
+  <div class="brand">
+    <div class="big-logo">♻️</div>
+    <h1>iSUKURa</h1>
+    <p>On-Demand Waste Collection · Kigali</p>
+  </div>
+
+  <div class="login-card" style="position:relative;">
+    <button class="icon-btn dm-row" id="dmToggle" onclick="toggleTheme()" style="position:absolute;top:16px;right:16px;">🌙</button>
+
+    <!-- Step 1 -->
+    <div class="step active" id="step1">
+      <div class="step-title">Welcome back 👋</div>
+      <div class="step-sub">Enter your phone number or username</div>
+      <div id="msg1" class="alert-msg"></div>
+      <div class="form-group">
+        <label>Phone or Username</label>
+        <input type="text" id="identifier" class="form-control" placeholder="+250780... or user_1234" autocomplete="off" autofocus>
+      </div>
+      <button class="btn btn-primary btn-full" id="otpBtn" onclick="requestOTP()">Get OTP →</button>
+    </div>
+
+    <!-- Step 2 -->
+    <div class="step" id="step2">
+      <div class="step-title">Enter OTP 🔐</div>
+      <div class="step-sub">Your one-time verification code</div>
+      <div id="msg2" class="alert-msg"></div>
+      <div id="otpBox" class="otp-box" style="display:none">
+        <div class="ob-label">🛠 Dev Mode — Your OTP Code</div>
+        <div class="ob-code" id="otpCode">——</div>
+      </div>
+      <div class="otp-inputs" id="otpInputs">
+        <input type="text" inputmode="numeric" maxlength="1" id="d1">
+        <input type="text" inputmode="numeric" maxlength="1" id="d2">
+        <input type="text" inputmode="numeric" maxlength="1" id="d3">
+        <input type="text" inputmode="numeric" maxlength="1" id="d4">
+        <input type="text" inputmode="numeric" maxlength="1" id="d5">
+        <input type="text" inputmode="numeric" maxlength="1" id="d6">
+      </div>
+      <button class="btn btn-primary btn-full" id="verifyBtn" onclick="verifyOTP()">Verify & Sign In</button>
+      <div style="text-align:center;margin-top:14px;display:flex;gap:16px;justify-content:center;">
+        <button class="link-btn" onclick="goBack()">← Change identifier</button>
+        <button class="link-btn" id="resendBtn" onclick="resend()">Resend OTP</button>
+      </div>
+    </div>
+  </div>
+  <p style="text-align:center;color:rgba(255,255,255,0.4);font-size:12px;margin-top:16px;">Not registered? Contact your waste service provider.</p>
+</div>
+
+{% load static %}
+<script src="{% static 'js/app.js' %}"></script>
+<script>
+let currentId = '';
+
+function getCsrf() { const v = document.cookie.match('(^|;) ?csrftoken=([^;]*)'); return v?v[2]:''; }
+
+async function requestOTP() {
+  const id = document.getElementById('identifier').value.trim();
+  if (!id) { showMsg('msg1','Please enter your phone or username.'); return; }
+  currentId = id;
+  setBtn('otpBtn', true);
+  try {
+    const r = await fetch('/api/auth/request-otp/', {
+      method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':getCsrf()},
+      body: JSON.stringify({identifier: id})
+    });
+    const d = await r.json();
+    if (!r.ok) { showMsg('msg1', d.error||'Error'); return; }
+    document.getElementById('step1').classList.remove('active');
+    document.getElementById('step2').classList.add('active');
+    if (d.dev_mode && d.otp_code) {
+      document.getElementById('otpBox').style.display = 'block';
+      document.getElementById('otpCode').textContent = d.otp_code;
+      d.otp_code.split('').forEach((c,i) => { const el=document.getElementById('d'+(i+1)); if(el) el.value=c; });
+      setTimeout(verifyOTP, 400);
+    }
+    document.getElementById('d1').focus();
+  } catch(e){ showMsg('msg1','Network error. Please retry.'); }
+  finally { setBtn('otpBtn', false); }
+}
+
+async function verifyOTP() {
+  const otp = [1,2,3,4,5,6].map(i => document.getElementById('d'+i).value).join('');
+  if (otp.length < 6) { showMsg('msg2','Enter all 6 digits.'); return; }
+  setBtn('verifyBtn', true);
+  try {
+    const r = await fetch('/api/auth/verify-otp/', {
+      method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':getCsrf()},
+      body: JSON.stringify({identifier: currentId, otp})
+    });
+    const d = await r.json();
+    if (!r.ok) { showMsg('msg2', d.error||'Invalid OTP'); return; }
+    showMsg('msg2','✅ Login successful! Redirecting...','success');
+    setTimeout(() => location.href = d.redirect, 600);
+  } catch(e){ showMsg('msg2','Network error.'); }
+  finally { setBtn('verifyBtn', false); }
+}
+
+function goBack() {
+  [1,2,3,4,5,6].forEach(i => { document.getElementById('d'+i).value=''; });
+  document.getElementById('step2').classList.remove('active');
+  document.getElementById('step1').classList.add('active');
+  document.getElementById('otpBox').style.display='none';
+}
+function resend() { goBack(); requestOTP(); }
+
+// OTP input navigation
+[1,2,3,4,5,6].forEach(i => {
+  const el = document.getElementById('d'+i);
+  el.addEventListener('input', ()=>{ if(el.value && i<6) document.getElementById('d'+(i+1)).focus(); });
+  el.addEventListener('keydown', e=>{ if(e.key==='Backspace'&&!el.value&&i>1) document.getElementById('d'+(i-1)).focus(); });
+});
+document.getElementById('identifier').addEventListener('keydown', e => { if(e.key==='Enter') requestOTP(); });
+</script>
+</body>
+</html>

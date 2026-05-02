@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.4">
+<title>{% block title %}iSUKURa{% endblock %}</title>
+{% load static %}
+<link rel="stylesheet" href="{% static 'css/base.css' %}">
+<script>
+// Apply theme before render to prevent flash
+(function(){ document.documentElement.setAttribute('data-theme', localStorage.getItem('isukura_theme')||'light'); })();
+</script>
+{% block extra_head %}{% endblock %}
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="logo-mark">
+    <div class="logo-icon">♻️</div>
+    <span class="logo-text">iSUKURa</span>
+  </div>
+  <div class="nav-right">
+    <div class="nav-name-role" style="text-align:right;">
+      <div class="nname" id="navName">{{ user.get_full_name|default:user.username }}</div>
+      <span class="nrole">{{ user.role }}</span>
+    </div>
+    <button class="icon-btn dm-toggle" id="dmToggle" onclick="toggleTheme()" title="Toggle dark mode">🌙</button>
+    <button class="icon-btn" onclick="toggleNotif()" title="Notifications">
+      🔔<span class="bell-count" id="bellCount"></span>
+    </button>
+    <button class="btn btn-ghost btn-sm" onclick="logout()">Sign Out</button>
+  </div>
+</nav>
+
+<div class="page-layout">
+  <aside class="sidebar">{% block sidebar %}{% endblock %}</aside>
+  <main class="main-content" id="mainContent">{% block content %}{% endblock %}</main>
+</div>
+
+<!-- Notification Panel -->
+<div class="notif-panel" id="notifPanel">
+  <div class="notif-header">
+    <h4>🔔 Notifications</h4>
+    <button class="icon-btn" onclick="toggleNotif()">✕</button>
+  </div>
+  <div class="notif-list" style="padding:8px 0;"></div>
+</div>
+
+{% block modals %}{% endblock %}
+<script src="{% static 'js/app.js' %}"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

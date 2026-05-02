@@ -1,0 +1,454 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}My Dashboard — iSUKURa{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<style>
+  .map-wrap  { height:420px; width:100%; }
+  .route-bar { display:flex; gap:24px; flex-wrap:wrap; align-items:center; padding:14px 18px; }
+  .route-stat span { font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--text-muted); }
+  .route-stat b    { display:block; margin-top:2px; }
+</style>
+{% endblock %}
+
+{% block sidebar %}
+<div class="sidebar-label">Menu</div>
+<nav class="sidebar-nav">
+  <a href="#" class="active" onclick="show('home',this)"><span class="nav-icon">🏠</span><span>Dashboard</span></a>
+  <a href="#" onclick="show('new',this)"><span class="nav-icon">➕</span><span>New Request</span></a>
+  <a href="#" onclick="show('history',this)"><span class="nav-icon">📋</span><span>My Requests</span></a>
+  <a href="#" id="trackNavLink" onclick="show('track',this)" style="display:none"><span class="nav-icon">🗺️</span><span>Track Pickup</span></a>
+</nav>
+{% endblock %}
+
+{% block content %}
+<!-- HOME -->
+<div id="sec-home">
+  <div class="page-header">
+    <h1>Hello, {{ user.first_name|default:"there" }} 👋</h1>
+    <p>Track and manage your waste collection requests</p>
+  </div>
+  <div class="stats-grid">
+    <div class="card stat-card"><div class="stat-icon">📦</div><div class="stat-value" id="sTotal">—</div><div class="stat-label">Total</div></div>
+    <div class="card stat-card"><div class="stat-icon">⏳</div><div class="stat-value" id="sPend">—</div><div class="stat-label">Pending</div></div>
+    <div class="card stat-card"><div class="stat-icon">🚛</div><div class="stat-value" id="sAct">—</div><div class="stat-label">Active</div></div>
+    <div class="card stat-card"><div class="stat-icon">✅</div><div class="stat-value" id="sDone">—</div><div class="stat-label">Completed</div></div>
+  </div>
+  <div class="card section-card">
+    <div class="section-header"><h3>Recent Requests</h3><button class="btn btn-primary btn-sm" onclick="show('new',null)">+ New Request</button></div>
+    <div id="recentList" class="table-wrap"><div class="empty-state"><div class="ei" style="font-size:24px">⏳</div><p>Loading...</p></div></div>
+  </div>
+</div>
+
+<!-- NEW REQUEST -->
+<div id="sec-new" style="display:none">
+  <div class="page-header"><h1>New Collection Request</h1><p>Submit a waste pickup request</p></div>
+  <div class="card" style="max-width:580px;padding:28px">
+    <div id="reqMsg" class="alert-msg"></div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Waste Type *</label>
+        <select class="form-control" id="wasteType">
+          <option value="general">🗑️ General Waste</option>
+          <option value="recyclable">♻️ Recyclable</option>
+          <option value="organic">🌿 Organic</option>
+          <option value="hazardous">⚠️ Hazardous</option>
+          <option value="electronic">💻 Electronic</option>
+          <option value="bulky">📦 Bulky Items</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Urgency *</label>
+        <select class="form-control" id="urgency">
+          <option value="normal">Normal</option>
+          <option value="urgent">Urgent</option>
+          <option value="emergency">🚨 Emergency</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Address / Station Name *</label>
+      <input type="text" class="form-control" id="address" placeholder="e.g. KG 7 Ave, Kicukiro" value="{{ user.house_number }}">
+    </div>
+    <div class="form-group">
+      <label>Station / Area Name (optional)</label>
+      <input type="text" class="form-control" id="stationName" placeholder="e.g. Nyabugogo Market">
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Latitude * <button type="button" class="btn btn-xs btn-outline" onclick="getLocation()" style="margin-left:8px">📍 Use My Location</button></label>
+        <input type="number" class="form-control" id="latitude" step="any" placeholder="-1.9441" value="{{ user.latitude }}">
+      </div>
+      <div class="form-group">
+        <label>Longitude *</label>
+        <input type="number" class="form-control" id="longitude" step="any" placeholder="30.0619" value="{{ user.longitude }}">
+      </div>
+    </div>
+    <div id="locStatus" class="alert-msg alert-info" style="display:none;font-size:13px;padding:8px 12px"></div>
+    <div class="form-group">
+      <label>Additional Notes</label>
+      <textarea class="form-control" id="description" placeholder="Describe waste quantity, special instructions..."></textarea>
+    </div>
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-primary" id="submitBtn" onclick="submitRequest()">Submit Request</button>
+      <button class="btn btn-ghost" onclick="show('home',null)">Cancel</button>
+    </div>
+    <p style="font-size:12px;color:var(--text-muted);margin-top:12px">ℹ️ Requests are reviewed and assigned within <strong>1 hour</strong> by our team.</p>
+  </div>
+</div>
+
+<!-- HISTORY -->
+<div id="sec-history" style="display:none">
+  <div class="page-header"><h1>My Requests</h1><p>All your collection requests</p></div>
+  <div class="card section-card">
+    <div class="section-header">
+      <h3>Request History</h3>
+      <div class="hactions">
+        <select class="form-control btn-sm" style="padding:7px 12px;width:auto" onchange="loadHistory(this.value)">
+          <option value="">All Status</option>
+          <option value="pending">Pending</option>
+          <option value="assigned">Assigned</option>
+          <option value="in_progress">In Progress</option>
+          <option value="completed">Completed</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>#</th><th>Type</th><th>Urgency</th><th>Location</th><th>Status</th><th>Collector</th><th>Date</th><th>Actions</th></tr></thead>
+        <tbody id="historyBody"><tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-muted)">Loading...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- TRACK PICKUP MAP -->
+<div id="sec-track" style="display:none">
+  <div class="page-header">
+    <h1>🗺️ Track Your Pickup</h1>
+    <p>Real-time location of your assigned collector</p>
+  </div>
+  <div id="trackNoActive" class="card" style="padding:32px;text-align:center;display:none">
+    <div style="font-size:32px;margin-bottom:12px">🚛</div>
+    <p style="color:var(--text-muted)">No active pickup to track right now. Once a collector is assigned, they will appear here.</p>
+  </div>
+  <div id="trackActiveWrap">
+    <div class="card" style="padding:16px 18px;margin-bottom:14px;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+      <div style="font-size:28px">🚛</div>
+      <div style="flex:1">
+        <div style="font-weight:700;font-size:15px" id="trackColName">—</div>
+        <div style="font-size:13px;color:var(--text-muted)" id="trackColPhone">—</div>
+      </div>
+      <div id="trackStatusBadge"></div>
+      <button class="btn btn-sm btn-outline" onclick="refreshTrackMap()">🔄 Refresh</button>
+    </div>
+    <div class="card" style="padding:0;overflow:hidden;margin-bottom:14px">
+      <div id="customerMap" class="map-wrap"></div>
+    </div>
+    <div class="card">
+      <div class="route-bar">
+        <div class="route-stat"><span>Distance Away</span><b id="custRouteDist">—</b></div>
+        <div class="route-stat"><span>Est. Arrival</span><b id="custRouteTime">—</b></div>
+        <div class="route-stat"><span>Last Updated</span><b id="custLastUpdate">—</b></div>
+      </div>
+    </div>
+    <p style="font-size:12px;color:var(--text-muted);margin-top:8px;padding:0 2px">Auto-refreshes every 20 seconds while this tab is open.</p>
+  </div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="modal-overlay" id="detailModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Request #<span id="dmId"></span></h3><button class="modal-close" onclick="closeModal('detailModal')">✕</button></div>
+    <div class="modal-body" id="dmBody"></div>
+    <div class="modal-footer" id="dmFooter"></div>
+  </div>
+</div>
+
+<!-- CANCEL MODAL -->
+<div class="modal-overlay" id="cancelModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Cancel Request</h3><button class="modal-close" onclick="closeModal('cancelModal')">✕</button></div>
+    <div class="modal-body">
+      <div id="cancelMsg" class="alert-msg"></div>
+      <p style="margin-bottom:14px;color:var(--text-muted);font-size:14px">Please provide a reason for cancelling this request.</p>
+      <div class="form-group"><label>Reason *</label><textarea class="form-control" id="cancelReason" placeholder="Why are you cancelling?"></textarea></div>
+      <div style="display:flex;gap:10px">
+        <button class="btn btn-danger" id="confirmCancelBtn" onclick="confirmCancel()">Cancel Request</button>
+        <button class="btn btn-ghost" onclick="closeModal('cancelModal')">Keep Request</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var cancelTargetId = null;
+var _custMap = null, _custColMarker = null, _custHomeMarker = null, _custRoute = null;
+var _trackPickupId = null, _trackTimer = null;
+var _ICON_COL = null, _ICON_HOME = null;
+
+function _initCustIcons() {
+  if (_ICON_COL) return;
+  _ICON_COL = L.divIcon({
+    className: '',
+    html: '<div style="width:18px;height:18px;background:#2196F3;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.4)"></div>',
+    iconSize:[18,18], iconAnchor:[9,9], popupAnchor:[0,-12]
+  });
+  _ICON_HOME = L.divIcon({
+    className: '',
+    html: '<div style="width:18px;height:18px;background:#4CAF50;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.4)"></div>',
+    iconSize:[18,18], iconAnchor:[9,9], popupAnchor:[0,-12]
+  });
+}
+
+function show(name, link) {
+  document.querySelectorAll('[id^="sec-"]').forEach(function(s){ s.style.display='none'; });
+  document.getElementById('sec-'+name).style.display = 'block';
+  document.querySelectorAll('.sidebar-nav a').forEach(function(a){ a.classList.remove('active'); });
+  if (link) link.classList.add('active');
+  if (name === 'home')    loadDashboard();
+  if (name === 'history') loadHistory();
+  if (name === 'track')   initTrackSection();
+}
+
+/* ── DASHBOARD ──────────────────────────────────────────────────────────── */
+async function loadDashboard() {
+  try {
+    var reqs = await API.get('/api/requests/');
+    document.getElementById('sTotal').textContent = reqs.length;
+    document.getElementById('sPend').textContent  = reqs.filter(function(r){ return r.status==='pending'; }).length;
+    document.getElementById('sAct').textContent   = reqs.filter(function(r){ return ['assigned','in_progress'].includes(r.status); }).length;
+    document.getElementById('sDone').textContent  = reqs.filter(function(r){ return r.status==='completed'; }).length;
+    var el = document.getElementById('recentList');
+    var recent = reqs.slice(0,5);
+    if (!recent.length) { el.innerHTML='<div class="empty-state"><div class="ei">📭</div><p>No requests yet.</p></div>'; return; }
+    el.innerHTML = '<table class="data-table"><thead><tr><th>#</th><th>Type</th><th>Status</th><th>Collector</th><th>Date</th><th></th></tr></thead><tbody>' +
+      recent.map(function(r){
+        return '<tr><td>#'+r.id+'</td>' +
+          '<td>'+wasteIcon(r.waste_type)+' '+cap(r.waste_type)+'</td>' +
+          '<td>'+badge(r.status)+'</td>' +
+          '<td style="font-size:13px">'+(r.assigned_collector ? r.assigned_collector.name : '<span style="color:var(--text-muted)">—</span>')+'</td>' +
+          '<td>'+formatShort(r.created_at)+'</td>' +
+          '<td><button class="btn btn-xs btn-outline" onclick="openDetail('+r.id+')">View</button></td></tr>';
+      }).join('') + '</tbody></table>';
+    // Show Track nav if there's an active pickup with a collector
+    var hasActive = reqs.some(function(r){ return ['assigned','in_progress'].includes(r.status) && r.assigned_collector; });
+    document.getElementById('trackNavLink').style.display = hasActive ? 'flex' : 'none';
+  } catch(e) {}
+}
+
+/* ── HISTORY ────────────────────────────────────────────────────────────── */
+async function loadHistory(status) {
+  status = status || '';
+  var tb = document.getElementById('historyBody');
+  tb.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-muted)">Loading...</td></tr>';
+  try {
+    var reqs = await API.get('/api/requests/'+(status?'?status='+status:''));
+    if (!reqs.length) { tb.innerHTML='<tr><td colspan="8"><div class="empty-state"><div class="ei">📋</div><p>No requests found.</p></div></td></tr>'; return; }
+    tb.innerHTML = reqs.map(function(r){ return '<tr>' +
+      '<td><b>#'+r.id+'</b></td>' +
+      '<td>'+wasteIcon(r.waste_type)+' '+cap(r.waste_type)+'</td>' +
+      '<td>'+urgBadge(r.urgency)+'</td>' +
+      '<td style="font-size:12px">'+r.address+'</td>' +
+      '<td>'+badge(r.status)+'</td>' +
+      '<td style="font-size:13px">'+(r.assigned_collector ? r.assigned_collector.name : '<span style="color:var(--text-muted)">—</span>')+'</td>' +
+      '<td>'+formatShort(r.created_at)+'</td>' +
+      '<td class="td-actions">' +
+        '<button class="btn btn-xs btn-outline" onclick="openDetail('+r.id+')">View</button>' +
+        (['assigned','in_progress'].includes(r.status)&&r.assigned_collector ? '<button class="btn btn-xs btn-primary" onclick="openTrackFor('+r.id+')">🗺️ Track</button>' : '') +
+        (r.status==='pending' ? '<button class="btn btn-xs btn-danger" onclick="openCancel('+r.id+')">Cancel</button>' : '') +
+      '</td></tr>';
+    }).join('');
+  } catch(e) {}
+}
+
+async function openDetail(id) {
+  try {
+    var r = await API.get('/api/requests/'+id+'/');
+    document.getElementById('dmId').textContent = id;
+    document.getElementById('dmBody').innerHTML =
+      '<div style="display:grid;gap:14px">' +
+        '<div class="form-row">' +
+          '<div><div style="font-size:11px;text-transform:uppercase;color:var(--text-muted);font-weight:700;margin-bottom:4px">Type</div>'+wasteIcon(r.waste_type)+' '+cap(r.waste_type)+'</div>' +
+          '<div><div style="font-size:11px;text-transform:uppercase;color:var(--text-muted);font-weight:700;margin-bottom:4px">Status</div>'+badge(r.status)+'</div>' +
+          '<div><div style="font-size:11px;text-transform:uppercase;color:var(--text-muted);font-weight:700;margin-bottom:4px">Urgency</div>'+urgBadge(r.urgency)+'</div>' +
+        '</div>' +
+        '<div><div style="font-size:11px;text-transform:uppercase;color:var(--text-muted);font-weight:700;margin-bottom:4px">Location</div>' +
+          '<div>'+r.address+'</div>' +
+          '<div class="loc-badge" style="font-size:11px;margin-top:4px">📍 '+r.latitude.toFixed(5)+', '+r.longitude.toFixed(5)+'</div>' +
+        '</div>' +
+        (r.assigned_collector ?
+          '<div style="background:var(--primary-pale);border-radius:var(--radius);padding:14px">' +
+            '<div style="font-size:11px;text-transform:uppercase;color:var(--text-muted);font-weight:700;margin-bottom:8px">Assigned Collector</div>' +
+            '<div style="font-weight:700">'+r.assigned_collector.name+'</div>' +
+            '<div style="font-size:13px;color:var(--text-muted);margin-top:3px">📞 '+r.assigned_collector.phone+'</div>' +
+            (['assigned','in_progress'].includes(r.status) ?
+              '<button class="btn btn-sm btn-primary" style="margin-top:10px" onclick="openTrackFor('+r.id+')">🗺️ Track on Map</button>' : '') +
+          '</div>' : '') +
+        (r.cancellation_reason ?
+          '<div style="background:#fee2e2;border-radius:var(--radius);padding:14px">' +
+            '<div style="font-size:11px;text-transform:uppercase;color:var(--red);font-weight:700;margin-bottom:4px">Cancellation Reason</div>' +
+            '<div style="font-size:14px">'+r.cancellation_reason+'</div>' +
+          '</div>' : '') +
+      '</div>';
+    document.getElementById('dmFooter').innerHTML =
+      (r.status==='pending' ? '<button class="btn btn-danger" onclick="closeModal(\'detailModal\');openCancel('+r.id+')">Cancel Request</button>' : '') +
+      '<button class="btn btn-ghost" onclick="closeModal(\'detailModal\')">Close</button>';
+    openModal('detailModal');
+  } catch(e) {}
+}
+
+function openCancel(id) {
+  cancelTargetId = id;
+  document.getElementById('cancelReason').value = '';
+  document.getElementById('cancelMsg').style.display = 'none';
+  openModal('cancelModal');
+}
+async function confirmCancel() {
+  var reason = document.getElementById('cancelReason').value.trim();
+  if (!reason) { showMsg('cancelMsg','Reason is required.'); return; }
+  setBtn('confirmCancelBtn', true);
+  try {
+    await API.delete('/api/requests/'+cancelTargetId+'/', {reason:reason});
+    closeModal('cancelModal'); loadHistory(); loadDashboard();
+  } catch(e) { showMsg('cancelMsg', errMsg(e)); }
+  finally { setBtn('confirmCancelBtn', false); }
+}
+
+/* ── SUBMIT REQUEST ──────────────────────────────────────────────────────── */
+function getLocation() {
+  if (!navigator.geolocation) { alert('Geolocation not supported.'); return; }
+  var st = document.getElementById('locStatus');
+  st.style.display = 'block'; st.textContent = '📍 Detecting location…';
+  navigator.geolocation.getCurrentPosition(
+    function(pos) {
+      document.getElementById('latitude').value  = pos.coords.latitude.toFixed(6);
+      document.getElementById('longitude').value = pos.coords.longitude.toFixed(6);
+      st.textContent = '✅ Location detected (±'+Math.round(pos.coords.accuracy)+'m)';
+    },
+    function(err) { st.textContent = 'GPS error: '+err.message; },
+    {enableHighAccuracy:true, timeout:10000}
+  );
+}
+
+async function submitRequest() {
+  var addr = document.getElementById('address').value.trim();
+  var lat  = document.getElementById('latitude').value;
+  var lng  = document.getElementById('longitude').value;
+  if (!addr)    { showMsg('reqMsg','Address is required.');           return; }
+  if (!lat||!lng) { showMsg('reqMsg','Latitude and longitude are required.'); return; }
+  setBtn('submitBtn', true);
+  try {
+    var r = await API.post('/api/requests/', {
+      waste_type:   document.getElementById('wasteType').value,
+      urgency:      document.getElementById('urgency').value,
+      address:      addr,
+      station_name: document.getElementById('stationName').value.trim(),
+      latitude:     parseFloat(lat),
+      longitude:    parseFloat(lng),
+      description:  document.getElementById('description').value.trim(),
+    });
+    showMsg('reqMsg','✅ Request #'+r.id+' submitted! You\'ll be notified when a collector is assigned (within 1 hour).','success');
+    document.getElementById('description').value = '';
+    setTimeout(function(){ show('history', null); }, 2000);
+  } catch(e) { showMsg('reqMsg', errMsg(e)); }
+  finally { setBtn('submitBtn', false); }
+}
+
+/* ── MAP TRACKING ────────────────────────────────────────────────────────── */
+function openTrackFor(reqId) {
+  closeModal('detailModal');
+  var lnk = document.getElementById('trackNavLink');
+  lnk.style.display = 'flex';
+  show('track', lnk);
+}
+
+async function initTrackSection() {
+  _initCustIcons();
+  if (!_custMap) {
+    _custMap = L.map('customerMap').setView([-1.9441, 30.0619], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      maxZoom: 19
+    }).addTo(_custMap);
+  }
+  setTimeout(function(){ if(_custMap) _custMap.invalidateSize(); }, 150);
+
+  // Find active request
+  try {
+    var reqs = await API.get('/api/requests/');
+    var active = reqs.filter(function(r){ return ['assigned','in_progress'].includes(r.status) && r.assigned_collector; });
+    if (!active.length) {
+      document.getElementById('trackNoActive').style.display = 'block';
+      document.getElementById('trackActiveWrap').style.display = 'none';
+      return;
+    }
+    document.getElementById('trackNoActive').style.display = 'none';
+    document.getElementById('trackActiveWrap').style.display = 'block';
+    var req = active[0];
+    _trackPickupId = req.assigned_collector.pickup_id;
+    document.getElementById('trackColName').textContent  = req.assigned_collector.name;
+    document.getElementById('trackColPhone').textContent = '📞 '+req.assigned_collector.phone;
+    document.getElementById('trackStatusBadge').innerHTML = badge(req.status);
+    refreshTrackMap();
+    if (_trackTimer) clearInterval(_trackTimer);
+    _trackTimer = setInterval(refreshTrackMap, 20000);
+  } catch(e) {
+    document.getElementById('trackNoActive').style.display = 'block';
+    document.getElementById('trackActiveWrap').style.display = 'none';
+  }
+}
+
+async function refreshTrackMap() {
+  if (!_trackPickupId || !_custMap) return;
+  try {
+    var data = await API.get('/api/auth/map/'+_trackPickupId+'/');
+    var col  = data.collector;
+    var cust = data.customer;
+    document.getElementById('custLastUpdate').textContent = new Date().toLocaleTimeString();
+
+    // Home marker
+    if (!_custHomeMarker) {
+      _custHomeMarker = L.marker([cust.latitude, cust.longitude], {icon: _ICON_HOME})
+        .addTo(_custMap).bindPopup('<b>🟢 Your Location</b><br>'+cust.address);
+    }
+
+    if (col.latitude && col.longitude) {
+      // Collector marker
+      if (!_custColMarker) {
+        _custColMarker = L.marker([col.latitude, col.longitude], {icon: _ICON_COL})
+          .addTo(_custMap).bindPopup('<b>🔵 '+col.name+'</b><br>Your collector');
+      } else {
+        _custColMarker.setLatLng([col.latitude, col.longitude]);
+      }
+      // Route
+      if (_custRoute) { _custMap.removeLayer(_custRoute); _custRoute = null; }
+      _custRoute = L.polyline([[col.latitude,col.longitude],[cust.latitude,cust.longitude]],
+        {color:'#2196F3',weight:3,dashArray:'8 6',opacity:.7}).addTo(_custMap);
+      try {
+        var res  = await fetch('https://router.project-osrm.org/route/v1/driving/'+col.longitude+','+col.latitude+';'+cust.longitude+','+cust.latitude+'?overview=full&geometries=geojson');
+        var json = await res.json();
+        var rt   = json.routes && json.routes[0];
+        if (rt) {
+          if (_custRoute) _custMap.removeLayer(_custRoute);
+          _custRoute = L.geoJSON(rt.geometry, {style:{color:'#2196F3',weight:4,opacity:.9}}).addTo(_custMap);
+          document.getElementById('custRouteDist').textContent = (rt.distance/1000).toFixed(1)+' km';
+          document.getElementById('custRouteTime').textContent = '~'+Math.round(rt.duration/60)+' min';
+        }
+      } catch(e) {}
+      _custMap.fitBounds([[col.latitude,col.longitude],[cust.latitude,cust.longitude]], {padding:[50,50]});
+    } else {
+      _custMap.setView([cust.latitude, cust.longitude], 15);
+      document.getElementById('custRouteDist').textContent = 'Waiting for collector GPS…';
+    }
+  } catch(e) {}
+}
+
+loadDashboard();
+</script>
+{% endblock %}

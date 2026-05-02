@@ -1,0 +1,874 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Admin Dashboard — iSUKURa{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<style>
+  .map-wrap        { height:520px; width:100%; }
+  .map-legend      { display:flex; gap:16px; flex-wrap:wrap; align-items:center; padding:10px 16px; font-size:12px; border-top:1px solid var(--border); }
+  .legend-dot      { width:12px; height:12px; border-radius:50%; display:inline-block; margin-right:5px; vertical-align:middle; }
+  .map-sidebar     { display:grid; gap:10px; }
+  .map-req-item    { padding:10px 12px; border-radius:var(--radius); border:2px solid var(--border); cursor:pointer; transition:border-color .2s, background .2s; font-size:13px; }
+  .map-req-item:hover  { border-color:var(--primary); background:var(--primary-pale); }
+  .map-req-item.sel    { border-color:var(--primary); background:var(--primary-pale); }
+  .map-req-title   { font-weight:700; margin-bottom:3px; }
+  .map-req-meta    { color:var(--text-muted); font-size:12px; }
+  .route-bar       { display:flex; gap:24px; flex-wrap:wrap; align-items:center; padding:14px 18px; }
+  .route-stat span { font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--text-muted); }
+  .route-stat b    { display:block; margin-top:2px; }
+  .admin-map-grid  { display:grid; grid-template-columns:1fr 280px; gap:14px; align-items:start; }
+  @media(max-width:900px){ .admin-map-grid { grid-template-columns:1fr; } }
+</style>
+{% endblock %}
+
+{% block sidebar %}
+<div class="sidebar-label">System</div>
+<nav class="sidebar-nav">
+  <a href="#" class="active" onclick="show('home',this)"><span class="nav-icon">📊</span><span>Overview</span></a>
+  <a href="#" onclick="show('map',this)"><span class="nav-icon">🗺️</span><span>Live Map</span></a>
+  <a href="#" onclick="show('requests',this)"><span class="nav-icon">📋</span><span>All Requests</span></a>
+  <a href="#" onclick="show('assign',this)"><span class="nav-icon">🔀</span><span>Assign</span></a>
+  <a href="#" onclick="show('users',this)"><span class="nav-icon">👥</span><span>Customers</span></a>
+  <a href="#" onclick="show('collectors',this)"><span class="nav-icon">🚛</span><span>Collectors</span></a>
+  <a href="#" onclick="show('settings',this)"><span class="nav-icon">⚙️</span><span>System</span></a>
+</nav>
+{% endblock %}
+
+{% block content %}
+<!-- OVERVIEW -->
+<div id="sec-home">
+  <div class="page-header">
+    <h1>System Overview 📊</h1>
+    <p>Real-time platform statistics and quick actions</p>
+  </div>
+  <div class="stats-grid">
+    <div class="card stat-card"><div class="stat-icon">📦</div><div class="stat-value" id="sTotal">—</div><div class="stat-label">Total Requests</div></div>
+    <div class="card stat-card"><div class="stat-icon">⏳</div><div class="stat-value" id="sPend">—</div><div class="stat-label">Pending</div></div>
+    <div class="card stat-card"><div class="stat-icon">🚛</div><div class="stat-value" id="sActive">—</div><div class="stat-label">Active</div></div>
+    <div class="card stat-card"><div class="stat-icon">✅</div><div class="stat-value" id="sDone">—</div><div class="stat-label">Completed</div></div>
+    <div class="card stat-card"><div class="stat-icon">👥</div><div class="stat-value" id="sCust">—</div><div class="stat-label">Customers</div></div>
+    <div class="card stat-card"><div class="stat-icon">🧑‍🔧</div><div class="stat-value" id="sCol">—</div><div class="stat-label">Collectors</div></div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:18px">
+    <div class="card section-card">
+      <div class="section-header"><h3>Recent Requests</h3><button class="btn btn-xs btn-outline" onclick="show('requests',null)">View All</button></div>
+      <div id="recentReqs" style="min-height:80px"></div>
+    </div>
+    <div class="card section-card">
+      <div class="section-header"><h3>Pending — Needs Assignment</h3><button class="btn btn-xs btn-primary" onclick="triggerAutoAssign()">⚡ Auto-Assign Old</button></div>
+      <div id="pendingReqs" style="min-height:80px"></div>
+    </div>
+  </div>
+  <div class="card" style="padding:16px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+    <div>
+      <div style="font-weight:700">🗺️ Live Map Available</div>
+      <div style="font-size:13px;color:var(--text-muted);margin-top:2px">Monitor all request locations and collector positions in real time</div>
+    </div>
+    <button class="btn btn-primary btn-sm" onclick="show('map', document.querySelector('.sidebar-nav a:nth-child(2)'))">Open Live Map →</button>
+  </div>
+</div>
+
+<!-- LIVE MAP -->
+<div id="sec-map" style="display:none">
+  <div class="page-header">
+    <h1>🗺️ Live Map</h1>
+    <p>All request locations and real-time collector positions</p>
+  </div>
+
+  <!-- Controls bar -->
+  <div class="card" style="padding:12px 16px;margin-bottom:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer">
+      <input type="checkbox" id="filterPending" checked onchange="applyMapFilter()"> Pending requests
+    </label>
+    <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer">
+      <input type="checkbox" id="filterActive" checked onchange="applyMapFilter()"> Active requests
+    </label>
+    <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer">
+      <input type="checkbox" id="filterCollectors" checked onchange="applyMapFilter()"> Collectors
+    </label>
+    <div style="flex:1"></div>
+    <button class="btn btn-sm btn-outline" onclick="adminMapRefresh()">🔄 Refresh</button>
+    <span id="mapLastUpdate" style="font-size:12px;color:var(--text-muted)"></span>
+  </div>
+
+  <div class="admin-map-grid">
+    <!-- Map -->
+    <div>
+      <div class="card" style="padding:0;overflow:hidden">
+        <div id="adminMap" class="map-wrap"></div>
+        <div class="map-legend">
+          <span><span class="legend-dot" style="background:#F44336"></span>Pending request</span>
+          <span><span class="legend-dot" style="background:#FF9800"></span>Assigned request</span>
+          <span><span class="legend-dot" style="background:#2196F3"></span>Collector (live)</span>
+          <span><span class="legend-dot" style="background:#9C27B0"></span>Selected route</span>
+        </div>
+      </div>
+      <!-- Route info (shown when a request is selected) -->
+      <div class="card" id="adminRouteBar" style="margin-top:12px;display:none">
+        <div class="route-bar">
+          <div class="route-stat"><span>Distance</span><b id="adminRouteDist">—</b></div>
+          <div class="route-stat"><span>Est. Time</span><b id="adminRouteTime">—</b></div>
+          <div class="route-stat" style="flex:1"><span>Collector → Request</span><b id="adminRouteDesc" style="font-size:13px;font-weight:600">—</b></div>
+          <button class="btn btn-xs btn-ghost" onclick="clearAdminRoute()">✕ Clear Route</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sidebar: active pickups list -->
+    <div>
+      <div class="card" style="padding:14px 16px">
+        <div style="font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-muted);margin-bottom:10px">Active Pickups — click to draw route</div>
+        <div class="map-sidebar" id="adminPickupList">
+          <div style="color:var(--text-muted);font-size:13px">Loading...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ALL REQUESTS -->
+<div id="sec-requests" style="display:none">
+  <div class="page-header"><h1>All Requests</h1><p>Full system request management</p></div>
+  <div class="card section-card">
+    <div class="section-header">
+      <h3>Requests</h3>
+      <div class="hactions">
+        <select class="form-control btn-sm" style="width:auto;padding:7px 12px" id="reqFilter" onchange="loadAllReqs()">
+          <option value="">All Status</option>
+          <option value="pending">Pending</option>
+          <option value="assigned">Assigned</option>
+          <option value="in_progress">In Progress</option>
+          <option value="completed">Completed</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+        <button class="btn btn-primary btn-sm" id="bulkAssignBtn" onclick="openBulkModal()" style="display:none">Assign Selected (<span id="selCount">0</span>)</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th><input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)"></th><th>#</th><th>Customer</th><th>Type</th><th>Urgency</th><th>Location</th><th>Status</th><th>Collector</th><th>Date</th><th>Actions</th></tr></thead>
+        <tbody id="allReqBody"><tr><td colspan="10" style="text-align:center;padding:24px;color:var(--text-muted)">Loading...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ASSIGN -->
+<div id="sec-assign" style="display:none">
+  <div class="page-header"><h1>Assignment Control</h1><p>Assign or reassign collectors to requests anytime</p></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px">
+    <div class="card" style="padding:24px">
+      <h3 style="margin-bottom:16px;font-size:16px">Single Assignment</h3>
+      <div id="assignMsg" class="alert-msg"></div>
+      <div class="form-group"><label>Select Request</label><select class="form-control" id="assignReq"></select></div>
+      <div class="form-group"><label>Select Collector</label><select class="form-control" id="assignCol"></select></div>
+      <button class="btn btn-primary btn-full" id="assignBtn" onclick="doAssign()">Assign / Reassign Collector</button>
+    </div>
+    <div class="card" style="padding:24px">
+      <h3 style="margin-bottom:16px;font-size:16px">⚡ Auto-Assign (Pending &gt; 1hr)</h3>
+      <div id="autoMsg" class="alert-msg"></div>
+      <p style="font-size:13px;color:var(--text-muted);margin-bottom:16px">Automatically assigns the nearest active collector to all requests pending more than 1 hour.</p>
+      <button class="btn btn-green btn-full" id="autoBtn" onclick="triggerAutoAssign()">Run Auto-Assign Now</button>
+    </div>
+  </div>
+</div>
+
+<!-- CUSTOMERS -->
+<div id="sec-users" style="display:none">
+  <div class="page-header"><h1>Customers</h1><p>Manage registered customers</p></div>
+  <div class="card section-card">
+    <div class="section-header"><h3>Customers</h3><button class="btn btn-primary btn-sm" onclick="openAddModal('customer')">+ Add Customer</button></div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>#</th><th>Name</th><th>Phone</th><th>Address</th><th>Status</th><th>Joined</th><th>Actions</th></tr></thead>
+        <tbody id="custBody"><tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text-muted)">Loading...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- COLLECTORS -->
+<div id="sec-collectors" style="display:none">
+  <div class="page-header"><h1>Collectors</h1><p>Manage waste collectors</p></div>
+  <div class="card section-card">
+    <div class="section-header"><h3>Collectors</h3><button class="btn btn-primary btn-sm" onclick="openAddModal('collector')">+ Add Collector</button></div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>#</th><th>Name</th><th>Phone</th><th>Location</th><th>Status</th><th>Joined</th><th>Actions</th></tr></thead>
+        <tbody id="colBody"><tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text-muted)">Loading...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- SYSTEM SETTINGS -->
+<div id="sec-settings" style="display:none">
+  <div class="page-header"><h1>System Settings ⚙️</h1><p>Full admin control panel</p></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px">
+    <div class="card" style="padding:24px">
+      <h3 style="margin-bottom:14px;font-size:16px">Django Admin Panel</h3>
+      <p style="font-size:13px;color:var(--text-muted);margin-bottom:16px">Full database access, model management and system configuration.</p>
+      <a class="btn btn-primary btn-full" href="/django-admin/" target="_blank">Open Django Admin →</a>
+      <div style="margin-top:12px;padding:12px;background:var(--primary-pale);border-radius:var(--radius);font-size:13px">
+        <b>Credentials:</b><br>Username: <code>superadmin</code><br>Password: <code>iSUKURa@2025</code>
+      </div>
+    </div>
+    <div class="card" style="padding:24px">
+      <h3 style="margin-bottom:14px;font-size:16px">Quick Actions</h3>
+      <div style="display:grid;gap:10px">
+        <button class="btn btn-green btn-full" onclick="triggerAutoAssign()">⚡ Auto-Assign Pending Requests</button>
+        <button class="btn btn-outline btn-full" onclick="show('map',null)">🗺️ Open Live Map</button>
+        <button class="btn btn-outline btn-full" onclick="show('collectors',null)">🚛 Manage Collectors</button>
+        <button class="btn btn-outline btn-full" onclick="show('users',null)">👥 Manage Customers</button>
+        <button class="btn btn-outline btn-full" onclick="show('requests',null)">📋 View All Requests</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ADD USER MODAL -->
+<div class="modal-overlay" id="addModal">
+  <div class="modal">
+    <div class="modal-header"><h3 id="addTitle">Add User</h3><button class="modal-close" onclick="closeModal('addModal')">✕</button></div>
+    <div class="modal-body">
+      <div id="addMsg" class="alert-msg"></div>
+      <input type="hidden" id="addRole">
+      <div class="form-row">
+        <div class="form-group"><label>First Name *</label><input type="text" class="form-control" id="aFirst" placeholder="First name"></div>
+        <div class="form-group"><label>Last Name</label><input type="text" class="form-control" id="aLast" placeholder="Last name"></div>
+      </div>
+      <div class="form-group"><label>Phone *</label><input type="text" class="form-control" id="aPhone" placeholder="+250780000000"></div>
+      <div class="form-group" id="aRoleRow">
+        <label>Role</label>
+        <select class="form-control" id="aRoleSelect">
+          <option value="customer">Customer</option>
+          <option value="collector">Collector</option>
+          <option value="admin">Admin</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Address (optional)</label><input type="text" class="form-control" id="aHouse" placeholder="KG 7 Ave, Kigali"></div>
+      <div class="form-row">
+        <div class="form-group"><label>Latitude</label><input type="number" class="form-control" id="aLat" step="any" placeholder="-1.9441"></div>
+        <div class="form-group"><label>Longitude</label><input type="number" class="form-control" id="aLng" step="any" placeholder="30.0619"></div>
+      </div>
+      <div id="smsPrev" style="display:none;background:var(--green-pale);border-radius:var(--radius);padding:14px;margin-top:8px">
+        <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--green);margin-bottom:6px">📱 SMS Preview</div>
+        <div id="smsPreviewText" style="font-size:13px;line-height:1.6"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" id="addUserBtn" onclick="addUser()">Create Account</button>
+      <button class="btn btn-ghost" onclick="closeModal('addModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT USER MODAL -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Edit User</h3><button class="modal-close" onclick="closeModal('editModal')">✕</button></div>
+    <div class="modal-body">
+      <div id="editMsg" class="alert-msg"></div>
+      <input type="hidden" id="editId">
+      <div class="form-row">
+        <div class="form-group"><label>First Name</label><input type="text" class="form-control" id="eFirst"></div>
+        <div class="form-group"><label>Last Name</label><input type="text" class="form-control" id="eLast"></div>
+      </div>
+      <div class="form-group"><label>Phone</label><input type="text" class="form-control" id="ePhone"></div>
+      <div class="form-group"><label>Role</label>
+        <select class="form-control" id="eRole">
+          <option value="customer">Customer</option>
+          <option value="collector">Collector</option>
+          <option value="admin">Admin</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Address</label><input type="text" class="form-control" id="eHouse"></div>
+      <div class="form-row">
+        <div class="form-group"><label>Latitude</label><input type="number" class="form-control" id="eLat" step="any"></div>
+        <div class="form-group"><label>Longitude</label><input type="number" class="form-control" id="eLng" step="any"></div>
+      </div>
+      <div class="form-group"><label>Account Status</label>
+        <select class="form-control" id="eActive">
+          <option value="true">Active</option>
+          <option value="false">Deactivated</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" id="editSaveBtn" onclick="saveEdit()">Save Changes</button>
+      <button class="btn btn-ghost" onclick="closeModal('editModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- CANCEL MODAL -->
+<div class="modal-overlay" id="cancelModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Cancel Request</h3><button class="modal-close" onclick="closeModal('cancelModal')">✕</button></div>
+    <div class="modal-body">
+      <div id="cancelMsg" class="alert-msg"></div>
+      <p style="margin-bottom:14px;color:var(--text-muted);font-size:14px">The customer will be notified with your reason.</p>
+      <div class="form-group"><label>Reason *</label><textarea class="form-control" id="cancelReason" placeholder="Reason for cancellation..."></textarea></div>
+      <div style="display:flex;gap:10px">
+        <button class="btn btn-danger" id="cancelConfirmBtn" onclick="doCancel()">Cancel Request</button>
+        <button class="btn btn-ghost" onclick="closeModal('cancelModal')">Keep</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- DELETE MODAL -->
+<div class="modal-overlay" id="deleteModal">
+  <div class="modal">
+    <div class="modal-header"><h3 id="deleteTitle">Remove User</h3><button class="modal-close" onclick="closeModal('deleteModal')">✕</button></div>
+    <div class="modal-body">
+      <div id="deleteMsg" class="alert-msg"></div>
+      <p style="margin-bottom:18px;color:var(--text-muted);font-size:14px" id="deleteDesc">This will permanently remove the user from the system.</p>
+      <div style="display:flex;gap:10px">
+        <button class="btn btn-danger" id="deleteConfirmBtn" onclick="doDelete()">Permanently Remove</button>
+        <button class="btn btn-ghost" onclick="closeModal('deleteModal')">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- BULK ASSIGN MODAL -->
+<div class="modal-overlay" id="bulkModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Bulk Assign Collector</h3><button class="modal-close" onclick="closeModal('bulkModal')">✕</button></div>
+    <div class="modal-body">
+      <div id="bulkMsg" class="alert-msg"></div>
+      <p style="margin-bottom:14px;font-size:14px;color:var(--text-muted)">Assign all selected requests to one collector.</p>
+      <div class="form-group"><label>Select Collector</label><select class="form-control" id="bulkCol"></select></div>
+      <div style="display:flex;gap:10px">
+        <button class="btn btn-primary" id="bulkConfirmBtn" onclick="doBulkAssign()">Assign All Selected</button>
+        <button class="btn btn-ghost" onclick="closeModal('bulkModal')">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+/* ── State ──────────────────────────────────────────────────────────────── */
+var selectedReqs   = new Set();
+var cancelTargetId = null;
+var deleteTargetId = null;
+var deleteTargetType = null;
+
+/* ── Admin Map State ─────────────────────────────────────────────────────── */
+var _aMap          = null;      // Leaflet map instance
+var _reqMarkers    = [];        // all request markers
+var _colMarkers    = [];        // all collector markers
+var _routeLayer    = null;      // drawn route
+var _mapData       = {requests:[], collectors:[], pickups:[]};
+var _selectedPid   = null;      // selected pickup id for route
+var _mapTimer      = null;
+var _ICON          = {};        // icon cache — built after L is ready
+
+function _buildIcons() {
+  if (_ICON.pending) return;
+  function dot(color, size) {
+    return L.divIcon({
+      className: '',
+      html: '<div style="width:'+size+'px;height:'+size+'px;background:'+color+';border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.4)"></div>',
+      iconSize:[size,size], iconAnchor:[size/2,size/2], popupAnchor:[0,-(size/2+4)]
+    });
+  }
+  _ICON.pending   = dot('#F44336', 16);
+  _ICON.assigned  = dot('#FF9800', 16);
+  _ICON.active    = dot('#FF9800', 16);
+  _ICON.collector = dot('#2196F3', 20);
+  _ICON.selected  = dot('#9C27B0', 18);
+}
+
+/* ── Navigation ─────────────────────────────────────────────────────────── */
+function show(name, link) {
+  document.querySelectorAll('[id^="sec-"]').forEach(function(s){ s.style.display='none'; });
+  document.getElementById('sec-'+name).style.display = 'block';
+  document.querySelectorAll('.sidebar-nav a').forEach(function(a){ a.classList.remove('active'); });
+  if (link) link.classList.add('active');
+  if (name === 'home')       loadOverview();
+  if (name === 'map')        initAdminMap();
+  if (name === 'requests')   loadAllReqs();
+  if (name === 'assign')     loadAssignForm();
+  if (name === 'users')      loadUsers();
+  if (name === 'collectors') loadCollectors();
+}
+
+/* ── OVERVIEW ────────────────────────────────────────────────────────────── */
+async function loadOverview() {
+  try {
+    var res = await Promise.all([
+      API.get('/api/requests/'),
+      API.get('/api/auth/users/?role=customer'),
+      API.get('/api/auth/users/?role=collector'),
+    ]);
+    var reqs = res[0], custs = res[1], cols = res[2];
+    document.getElementById('sTotal').textContent  = reqs.length;
+    document.getElementById('sPend').textContent   = reqs.filter(function(r){ return r.status==='pending'; }).length;
+    document.getElementById('sActive').textContent = reqs.filter(function(r){ return ['assigned','in_progress'].includes(r.status); }).length;
+    document.getElementById('sDone').textContent   = reqs.filter(function(r){ return r.status==='completed'; }).length;
+    document.getElementById('sCust').textContent   = custs.length;
+    document.getElementById('sCol').textContent    = cols.length;
+
+    var rr = document.getElementById('recentReqs');
+    var pr = document.getElementById('pendingReqs');
+    var recent  = reqs.slice(0,5);
+    var pending = reqs.filter(function(r){ return r.status==='pending'; }).slice(0,5);
+
+    rr.innerHTML = recent.length ?
+      '<table class="data-table"><thead><tr><th>#</th><th>Type</th><th>Status</th><th>Date</th><th></th></tr></thead><tbody>' +
+      recent.map(function(r){ return '<tr>' +
+        '<td>#'+r.id+'</td><td>'+wasteIcon(r.waste_type)+' '+cap(r.waste_type)+'</td>' +
+        '<td>'+badge(r.status)+'</td><td>'+formatShort(r.created_at)+'</td>' +
+        '<td><button class="btn btn-xs btn-outline" onclick="viewReq('+r.id+')">View</button></td>' +
+      '</tr>'; }).join('') + '</tbody></table>' :
+      '<div class="empty-state"><div class="ei">📭</div><p>No requests yet.</p></div>';
+
+    pr.innerHTML = pending.length ?
+      '<table class="data-table"><thead><tr><th>#</th><th>Type</th><th>Location</th><th>Age</th><th></th></tr></thead><tbody>' +
+      pending.map(function(r){ return '<tr>' +
+        '<td>#'+r.id+'</td><td>'+wasteIcon(r.waste_type)+' '+cap(r.waste_type)+'</td>' +
+        '<td style="font-size:12px">'+r.address+'</td>' +
+        '<td style="font-size:12px">'+timeAgo(r.created_at)+'</td>' +
+        '<td><button class="btn btn-xs btn-primary" onclick="quickAssign('+r.id+')">Assign</button></td>' +
+      '</tr>'; }).join('') + '</tbody></table>' :
+      '<div class="empty-state"><div class="ei">🎉</div><p>No pending requests!</p></div>';
+  } catch(e) {}
+}
+
+/* ── ADMIN LIVE MAP ──────────────────────────────────────────────────────── */
+function initAdminMap() {
+  _buildIcons();
+  if (!_aMap) {
+    _aMap = L.map('adminMap').setView([-1.9441, 30.0619], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      maxZoom: 19
+    }).addTo(_aMap);
+  }
+  setTimeout(function(){ if(_aMap) _aMap.invalidateSize(); }, 150);
+  adminMapRefresh();
+  if (_mapTimer) clearInterval(_mapTimer);
+  _mapTimer = setInterval(adminMapRefresh, 25000);
+}
+
+async function adminMapRefresh() {
+  try {
+    var res = await Promise.all([
+      API.get('/api/requests/'),
+      API.get('/api/auth/users/?role=collector'),
+      API.get('/api/pickups/'),
+    ]);
+    _mapData.requests   = res[0];
+    _mapData.collectors = res[1];
+    _mapData.pickups    = res[2].filter(function(p){ return !p.completed_time; });
+    document.getElementById('mapLastUpdate').textContent = 'Updated ' + new Date().toLocaleTimeString();
+    _renderMapMarkers();
+    _renderPickupSidebar();
+  } catch(e) {}
+}
+
+function applyMapFilter() { _renderMapMarkers(); }
+
+function _renderMapMarkers() {
+  // Clear existing markers
+  _reqMarkers.forEach(function(m){ _aMap.removeLayer(m); });
+  _colMarkers.forEach(function(m){ _aMap.removeLayer(m); });
+  _reqMarkers = []; _colMarkers = [];
+
+  var showPending    = document.getElementById('filterPending').checked;
+  var showActive     = document.getElementById('filterActive').checked;
+  var showCollectors = document.getElementById('filterCollectors').checked;
+
+  // Request markers
+  _mapData.requests.forEach(function(r) {
+    if (!r.latitude || !r.longitude) return;
+    var isPending = r.status === 'pending';
+    var isActive  = ['assigned','in_progress'].includes(r.status);
+    if (isPending && !showPending) return;
+    if (isActive  && !showActive)  return;
+    if (!isPending && !isActive)   return; // skip completed/cancelled
+    var icon = isPending ? _ICON.pending : _ICON.assigned;
+    var m = L.marker([r.latitude, r.longitude], {icon: icon}).addTo(_aMap);
+    m.bindPopup(
+      '<div style="min-width:180px">' +
+      '<b style="font-size:13px">Request #'+r.id+'</b><br>' +
+      '<span style="font-size:12px;color:#666">'+wasteIcon(r.waste_type)+' '+cap(r.waste_type)+' · '+urgBadge(r.urgency)+'</span><br>' +
+      '<div style="margin-top:6px;font-size:12px">📍 '+r.address+'</div>' +
+      '<div style="margin-top:4px">'+badge(r.status)+'</div>' +
+      (r.assigned_collector ? '<div style="margin-top:4px;font-size:12px">🚛 '+r.assigned_collector.name+'</div>' : '') +
+      '</div>'
+    );
+    _reqMarkers.push(m);
+  });
+
+  // Collector markers
+  if (showCollectors) {
+    _mapData.collectors.forEach(function(c) {
+      if (!c.latitude || !c.longitude || !c.is_active) return;
+      var m = L.marker([c.latitude, c.longitude], {icon: _ICON.collector}).addTo(_aMap);
+      m.bindPopup(
+        '<div style="min-width:160px">' +
+        '<b style="font-size:13px">🚛 '+c.first_name+' '+c.last_name+'</b><br>' +
+        '<div style="font-size:12px;margin-top:4px">📞 '+c.phone+'</div>' +
+        '<div style="font-size:11px;color:#888;margin-top:4px">Last GPS update: live</div>' +
+        '</div>'
+      );
+      _colMarkers.push(m);
+    });
+  }
+}
+
+function _renderPickupSidebar() {
+  var el = document.getElementById('adminPickupList');
+  var pickups = _mapData.pickups;
+  if (!pickups.length) {
+    el.innerHTML = '<div style="color:var(--text-muted);font-size:13px;padding:8px 0">No active pickups right now.</div>';
+    return;
+  }
+  el.innerHTML = pickups.map(function(p) {
+    var colName  = (p.collector_info ? p.collector_info.first_name+' '+p.collector_info.last_name : '—').trim();
+    var custName = ((p.request_info?.user_info?.first_name||'')+' '+(p.request_info?.user_info?.last_name||'')).trim();
+    var addr     = p.request_info ? p.request_info.address : '—';
+    var isSelected = _selectedPid === p.id;
+    return '<div class="map-req-item'+(isSelected?' sel':'')+'" onclick="selectPickupRoute('+p.id+')">' +
+      '<div class="map-req-title">'+wasteIcon(p.request_info?.waste_type||'')+' #'+p.id+' — '+custName+'</div>' +
+      '<div class="map-req-meta">📍 '+addr+'</div>' +
+      '<div class="map-req-meta" style="margin-top:2px">🚛 '+colName+'</div>' +
+    '</div>';
+  }).join('');
+}
+
+async function selectPickupRoute(pid) {
+  _selectedPid = pid;
+  _renderPickupSidebar();
+  if (_routeLayer) { _aMap.removeLayer(_routeLayer); _routeLayer = null; }
+  document.getElementById('adminRouteBar').style.display = 'none';
+  try {
+    var data = await API.get('/api/auth/map/'+pid+'/');
+    var col  = data.collector;
+    var cust = data.customer;
+    if (!col.latitude || !col.longitude) {
+      alert('Collector has not shared their GPS location yet.');
+      return;
+    }
+    // Straight-line fallback
+    _routeLayer = L.polyline([[col.latitude,col.longitude],[cust.latitude,cust.longitude]],
+      {color:'#9C27B0',weight:3,dashArray:'8 6',opacity:.7}).addTo(_aMap);
+    // OSRM route
+    try {
+      var res  = await fetch('https://router.project-osrm.org/route/v1/driving/'+col.longitude+','+col.latitude+';'+cust.longitude+','+cust.latitude+'?overview=full&geometries=geojson');
+      var json = await res.json();
+      var rt   = json.routes && json.routes[0];
+      if (rt) {
+        if (_routeLayer) _aMap.removeLayer(_routeLayer);
+        _routeLayer = L.geoJSON(rt.geometry, {style:{color:'#9C27B0',weight:4,opacity:.9}}).addTo(_aMap);
+        document.getElementById('adminRouteDist').textContent = (rt.distance/1000).toFixed(1)+' km';
+        document.getElementById('adminRouteTime').textContent = '~'+Math.round(rt.duration/60)+' min';
+      }
+    } catch(e) {
+      var R=6371, dLat=(cust.latitude-col.latitude)*Math.PI/180, dLng=(cust.longitude-col.longitude)*Math.PI/180;
+      var a=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(col.latitude*Math.PI/180)*Math.cos(cust.latitude*Math.PI/180)*Math.sin(dLng/2)*Math.sin(dLng/2);
+      document.getElementById('adminRouteDist').textContent = (R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a))).toFixed(1)+' km (straight-line)';
+      document.getElementById('adminRouteTime').textContent = '—';
+    }
+    document.getElementById('adminRouteDesc').textContent = col.name+' → '+cust.address;
+    document.getElementById('adminRouteBar').style.display = 'block';
+    _aMap.fitBounds([[col.latitude,col.longitude],[cust.latitude,cust.longitude]], {padding:[60,60]});
+  } catch(e) { alert('Could not load route data.'); }
+}
+
+function clearAdminRoute() {
+  _selectedPid = null;
+  if (_routeLayer) { _aMap.removeLayer(_routeLayer); _routeLayer = null; }
+  document.getElementById('adminRouteBar').style.display = 'none';
+  _renderPickupSidebar();
+}
+
+/* ── ALL REQUESTS ────────────────────────────────────────────────────────── */
+async function loadAllReqs() {
+  var tb = document.getElementById('allReqBody');
+  selectedReqs.clear(); updateBulkBtn();
+  var status = document.getElementById('reqFilter') ? document.getElementById('reqFilter').value : '';
+  tb.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:24px;color:var(--text-muted)">Loading...</td></tr>';
+  try {
+    var reqs = await API.get('/api/requests/'+(status?'?status='+status:''));
+    if (!reqs.length) { tb.innerHTML='<tr><td colspan="10"><div class="empty-state"><div class="ei">📭</div><p>No requests.</p></div></td></tr>'; return; }
+    tb.innerHTML = reqs.map(function(r){ return '<tr>' +
+      '<td><input type="checkbox" class="req-cb" value="'+r.id+'" onchange="onCbChange(this)"></td>' +
+      '<td><b>#'+r.id+'</b></td>' +
+      '<td style="font-size:13px">'+(r.user_info?.first_name||'')+' '+(r.user_info?.last_name||'')+'<br><small style="color:var(--text-muted)">'+(r.user_info?.phone||'')+'</small></td>' +
+      '<td>'+wasteIcon(r.waste_type)+' '+cap(r.waste_type)+'</td>' +
+      '<td>'+urgBadge(r.urgency)+'</td>' +
+      '<td style="font-size:12px">'+r.address+(r.station_name?'<br><small style="color:var(--text-muted)">'+r.station_name+'</small>':'')+'</td>' +
+      '<td>'+badge(r.status)+'</td>' +
+      '<td style="font-size:13px">'+(r.assigned_collector?r.assigned_collector.name:'<span style="color:var(--text-muted)">—</span>')+'</td>' +
+      '<td>'+formatShort(r.created_at)+'</td>' +
+      '<td class="td-actions">' +
+        '<button class="btn btn-xs btn-outline" onclick="viewReq('+r.id+')">View</button>' +
+        '<button class="btn btn-xs btn-primary" onclick="quickAssign('+r.id+')">Assign</button>' +
+        (!['completed','cancelled'].includes(r.status)?'<button class="btn btn-xs btn-danger" onclick="startCancel('+r.id+')">Cancel</button>':'') +
+      '</td></tr>';
+    }).join('');
+  } catch(e) {}
+}
+
+function onCbChange(cb) {
+  if (cb.checked) selectedReqs.add(parseInt(cb.value));
+  else selectedReqs.delete(parseInt(cb.value));
+  updateBulkBtn();
+}
+function updateBulkBtn() {
+  var btn = document.getElementById('bulkAssignBtn');
+  var cnt = document.getElementById('selCount');
+  if (btn) { btn.style.display = selectedReqs.size>0?'inline-flex':'none'; if(cnt) cnt.textContent=selectedReqs.size; }
+}
+function toggleSelectAll(cb) {
+  document.querySelectorAll('.req-cb').forEach(function(c){
+    c.checked = cb.checked;
+    if (cb.checked) selectedReqs.add(parseInt(c.value)); else selectedReqs.delete(parseInt(c.value));
+  });
+  updateBulkBtn();
+}
+
+async function viewReq(id) {
+  try {
+    var r = await API.get('/api/requests/'+id+'/');
+    alert('Request #'+r.id+'\nType: '+cap(r.waste_type)+'\nStatus: '+r.status+'\nLocation: '+r.address+'\nCoords: '+(r.latitude?.toFixed(5))+', '+(r.longitude?.toFixed(5))+'\nCustomer: '+(r.user_info?.first_name)+' '+(r.user_info?.last_name)+' ('+(r.user_info?.phone)+')\nCollector: '+(r.assigned_collector?.name||'Unassigned')+'\nNotes: '+(r.description||'—')+(r.cancellation_reason?'\nCancellation: '+r.cancellation_reason:''));
+  } catch(e) {}
+}
+
+async function quickAssign(reqId) {
+  show('assign', null);
+  await loadAssignForm();
+  var sel = document.getElementById('assignReq');
+  for (var i=0; i<sel.options.length; i++) {
+    if (sel.options[i].value == reqId) { sel.value = reqId; break; }
+  }
+}
+
+/* ── ASSIGN FORM ─────────────────────────────────────────────────────────── */
+async function loadAssignForm() {
+  try {
+    var res = await Promise.all([API.get('/api/requests/'), API.get('/api/auth/users/?role=collector')]);
+    var reqs = res[0], cols = res[1];
+    var active = reqs.filter(function(r){ return !['completed','cancelled'].includes(r.status); });
+    var rs = document.getElementById('assignReq');
+    var cs = document.getElementById('assignCol');
+    var bc = document.getElementById('bulkCol');
+    rs.innerHTML = active.length ? active.map(function(r){
+      return '<option value="'+r.id+'">#'+r.id+' — '+cap(r.waste_type)+' ('+r.status+') — '+r.address+'</option>';
+    }).join('') : '<option>No active requests</option>';
+    var colOpts = cols.filter(function(c){ return c.is_active; }).map(function(c){
+      return '<option value="'+c.id+'">'+c.first_name+' '+c.last_name+' ('+c.username+')</option>';
+    }).join('');
+    cs.innerHTML = colOpts || '<option>No active collectors</option>';
+    if (bc) bc.innerHTML = colOpts;
+  } catch(e) {}
+}
+
+async function doAssign() {
+  var rId = document.getElementById('assignReq').value;
+  var cId = document.getElementById('assignCol').value;
+  if (!rId||!cId) { showMsg('assignMsg','Select both a request and a collector.'); return; }
+  setBtn('assignBtn', true);
+  try {
+    await API.post('/api/pickups/', {request:parseInt(rId), collector:parseInt(cId)});
+    showMsg('assignMsg','✅ Collector assigned successfully!','success');
+    loadAssignForm();
+  } catch(e) { showMsg('assignMsg', errMsg(e)); }
+  finally { setBtn('assignBtn', false); }
+}
+
+async function triggerAutoAssign() {
+  var btn = document.getElementById('autoBtn');
+  if (btn) setBtn(btn, true);
+  try {
+    var r = await API.post('/api/requests/auto-assign/', {});
+    var m = document.getElementById('autoMsg');
+    if (m) showMsg(m,'✅ '+r.message,'success'); else alert(r.message);
+    loadOverview();
+  } catch(e) { alert(errMsg(e)); }
+  finally { if (btn) setBtn(btn, false); }
+}
+
+function openBulkModal() {
+  if (!selectedReqs.size) return;
+  openModal('bulkModal');
+}
+async function doBulkAssign() {
+  var cId = document.getElementById('bulkCol').value;
+  if (!cId) { showMsg('bulkMsg','Select a collector.'); return; }
+  setBtn('bulkConfirmBtn', true);
+  try {
+    var r = await API.post('/api/requests/bulk-assign/', {request_ids:[...selectedReqs], collector:parseInt(cId)});
+    showMsg('bulkMsg','✅ '+r.message,'success');
+    selectedReqs.clear(); updateBulkBtn();
+    setTimeout(function(){ closeModal('bulkModal'); loadAllReqs(); }, 1200);
+  } catch(e) { showMsg('bulkMsg', errMsg(e)); }
+  finally { setBtn('bulkConfirmBtn', false); }
+}
+
+/* ── USERS / COLLECTORS ──────────────────────────────────────────────────── */
+async function loadUsers() {
+  var tb = document.getElementById('custBody');
+  try {
+    var users = await API.get('/api/auth/users/?role=customer');
+    if (!users.length) { tb.innerHTML='<tr><td colspan="7"><div class="empty-state"><div class="ei">👥</div><p>No customers yet.</p></div></td></tr>'; return; }
+    tb.innerHTML = users.map(function(u){ return '<tr>' +
+      '<td>#'+u.id+'</td>' +
+      '<td><b>'+u.first_name+' '+u.last_name+'</b><br><small style="color:var(--text-muted)">'+u.username+'</small></td>' +
+      '<td>'+u.phone+'</td>' +
+      '<td style="font-size:12px">'+(u.house_number||'—')+'</td>' +
+      '<td>'+(u.is_active?'<span class="badge badge-completed">Active</span>':'<span class="badge badge-cancelled">Inactive</span>')+'</td>' +
+      '<td>'+formatShort(u.created_at)+'</td>' +
+      '<td class="td-actions">' +
+        '<button class="btn btn-xs btn-outline" onclick="openEdit('+u.id+')">Edit</button>' +
+        (u.is_active?'<button class="btn btn-xs btn-danger" onclick="deactivate('+u.id+')">Deactivate</button>':'<button class="btn btn-xs btn-green" onclick="activate('+u.id+')">Activate</button>') +
+        '<button class="btn btn-xs btn-danger" onclick="openDelete('+u.id+',\''+u.first_name+' '+u.last_name+'\',\'user\')">Remove</button>' +
+      '</td></tr>';
+    }).join('');
+  } catch(e) {}
+}
+
+async function loadCollectors() {
+  var tb = document.getElementById('colBody');
+  try {
+    var cols = await API.get('/api/auth/users/?role=collector');
+    if (!cols.length) { tb.innerHTML='<tr><td colspan="7"><div class="empty-state"><div class="ei">🚛</div><p>No collectors yet.</p></div></td></tr>'; return; }
+    tb.innerHTML = cols.map(function(c){ return '<tr>' +
+      '<td>#'+c.id+'</td>' +
+      '<td><b>'+c.first_name+' '+c.last_name+'</b><br><small style="color:var(--text-muted)">'+c.username+'</small></td>' +
+      '<td>'+c.phone+'</td>' +
+      '<td style="font-size:12px">' + (c.latitude && c.longitude ?
+        '<span style="color:var(--green)">📍 '+c.latitude.toFixed(4)+', '+c.longitude.toFixed(4)+'</span>' :
+        '<span style="color:var(--text-muted)">No GPS yet</span>') + '</td>' +
+      '<td>'+(c.is_active?'<span class="badge badge-completed">Active</span>':'<span class="badge badge-cancelled">Inactive</span>')+'</td>' +
+      '<td>'+formatShort(c.created_at)+'</td>' +
+      '<td class="td-actions">' +
+        '<button class="btn btn-xs btn-outline" onclick="openEdit('+c.id+')">Edit</button>' +
+        (c.is_active?'<button class="btn btn-xs btn-danger" onclick="deactivate('+c.id+')">Deactivate</button>':'<button class="btn btn-xs btn-green" onclick="activate('+c.id+')">Activate</button>') +
+        '<button class="btn btn-xs btn-danger" onclick="openDelete('+c.id+',\''+c.first_name+' '+c.last_name+'\',\'collector\')">Remove</button>' +
+      '</td></tr>';
+    }).join('');
+  } catch(e) {}
+}
+
+function openAddModal(role) {
+  document.getElementById('addRole').value = role;
+  document.getElementById('addTitle').textContent = role==='collector'?'+ Add Collector':role==='admin'?'+ Add Admin':'+ Add Customer';
+  document.getElementById('aRoleRow').style.display = role==='customer'?'none':'block';
+  document.getElementById('aRoleSelect').value = role;
+  document.getElementById('smsPrev').style.display = 'none';
+  ['aFirst','aLast','aPhone','aHouse','aLat','aLng'].forEach(function(id){ document.getElementById(id).value=''; });
+  document.getElementById('addMsg').style.display = 'none';
+  openModal('addModal');
+}
+async function addUser() {
+  var fn = document.getElementById('aFirst').value.trim();
+  var ph = document.getElementById('aPhone').value.trim();
+  if (!fn||!ph) { showMsg('addMsg','Name and phone are required.'); return; }
+  var role = document.getElementById('aRoleSelect').value;
+  setBtn('addUserBtn', true);
+  try {
+    var r = await API.post('/api/auth/users/', {
+      first_name:fn, last_name:document.getElementById('aLast').value.trim(),
+      phone:ph, role:role, house_number:document.getElementById('aHouse').value.trim(),
+      latitude:document.getElementById('aLat').value||null, longitude:document.getElementById('aLng').value||null
+    });
+    showMsg('addMsg','✅ '+cap(role)+' "'+fn+'" created ('+r.user.username+')','success');
+    document.getElementById('smsPrev').style.display = 'block';
+    document.getElementById('smsPreviewText').textContent = r.sms_preview;
+    loadUsers(); loadCollectors();
+  } catch(e) { showMsg('addMsg', errMsg(e)); }
+  finally { setBtn('addUserBtn', false); }
+}
+
+async function openEdit(id) {
+  try {
+    var u = await API.get('/api/auth/users/'+id+'/');
+    document.getElementById('editId').value    = id;
+    document.getElementById('eFirst').value    = u.first_name||'';
+    document.getElementById('eLast').value     = u.last_name||'';
+    document.getElementById('ePhone').value    = u.phone||'';
+    document.getElementById('eRole').value     = u.role||'customer';
+    document.getElementById('eHouse').value    = u.house_number||'';
+    document.getElementById('eLat').value      = u.latitude||'';
+    document.getElementById('eLng').value      = u.longitude||'';
+    document.getElementById('eActive').value   = u.is_active?'true':'false';
+    document.getElementById('editMsg').style.display = 'none';
+    openModal('editModal');
+  } catch(e) { alert('Failed to load user.'); }
+}
+async function saveEdit() {
+  var id = document.getElementById('editId').value;
+  setBtn('editSaveBtn', true);
+  try {
+    await API.patch('/api/auth/users/'+id+'/', {
+      first_name:document.getElementById('eFirst').value.trim(),
+      last_name:document.getElementById('eLast').value.trim(),
+      phone:document.getElementById('ePhone').value.trim(),
+      role:document.getElementById('eRole').value,
+      house_number:document.getElementById('eHouse').value.trim(),
+      latitude:document.getElementById('eLat').value||null,
+      longitude:document.getElementById('eLng').value||null,
+      is_active:document.getElementById('eActive').value==='true',
+    });
+    showMsg('editMsg','✅ User updated successfully!','success');
+    loadUsers(); loadCollectors();
+    setTimeout(function(){ closeModal('editModal'); }, 1000);
+  } catch(e) { showMsg('editMsg', errMsg(e)); }
+  finally { setBtn('editSaveBtn', false); }
+}
+
+async function deactivate(id) {
+  if (!confirm('Deactivate this user? Their active pickups will return to pending.')) return;
+  try { await API.delete('/api/auth/users/'+id+'/'); loadUsers(); loadCollectors(); } catch(e) { alert(errMsg(e)); }
+}
+async function activate(id) {
+  try { await API.patch('/api/auth/users/'+id+'/', {is_active:true}); loadUsers(); loadCollectors(); } catch(e) { alert(errMsg(e)); }
+}
+
+function openDelete(id, name, type) {
+  deleteTargetId = id; deleteTargetType = type;
+  document.getElementById('deleteTitle').textContent = 'Remove '+cap(type);
+  document.getElementById('deleteDesc').textContent  = 'This will permanently remove "'+name+'" from the system. This cannot be undone.';
+  document.getElementById('deleteMsg').style.display = 'none';
+  openModal('deleteModal');
+}
+async function doDelete() {
+  setBtn('deleteConfirmBtn', true);
+  try {
+    await API.delete('/api/auth/users/'+deleteTargetId+'/remove/');
+    showMsg('deleteMsg','✅ User permanently removed.','success');
+    loadUsers(); loadCollectors();
+    setTimeout(function(){ closeModal('deleteModal'); }, 1000);
+  } catch(e) { showMsg('deleteMsg', errMsg(e)); }
+  finally { setBtn('deleteConfirmBtn', false); }
+}
+
+function startCancel(id) {
+  cancelTargetId = id;
+  document.getElementById('cancelReason').value = '';
+  document.getElementById('cancelMsg').style.display = 'none';
+  openModal('cancelModal');
+}
+async function doCancel() {
+  var reason = document.getElementById('cancelReason').value.trim();
+  if (!reason) { showMsg('cancelMsg','Reason is required.'); return; }
+  setBtn('cancelConfirmBtn', true);
+  try {
+    await API.delete('/api/requests/'+cancelTargetId+'/', {reason:reason});
+    closeModal('cancelModal'); loadAllReqs(); loadOverview();
+  } catch(e) { showMsg('cancelMsg', errMsg(e)); }
+  finally { setBtn('cancelConfirmBtn', false); }
+}
+
+loadOverview();
+</script>
+{% endblock %}
