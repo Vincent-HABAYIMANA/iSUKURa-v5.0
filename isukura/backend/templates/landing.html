@@ -1,0 +1,1638 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="iSUKURa — On-Demand Waste Collection Platform for Kigali, Rwanda. Request pickups, track collectors, and keep your community clean." />
+  <title>iSUKURa — On-Demand Waste Collection · Kigali</title>
+ 
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet" />
+ 
+  <style>
+    /* ─── CSS VARIABLES ─────────────────────────────────────── */
+    :root {
+      --bg:         #080d18;
+      --bg2:        #0e1627;
+      --surface:    rgba(255,255,255,0.04);
+      --surface-hv: rgba(255,255,255,0.08);
+      --border:     rgba(255,255,255,0.08);
+      --border-hv:  rgba(255,255,255,0.15);
+      --text:       #e8f0fe;
+      --text-muted: #7d92b5;
+      --text-dim:   #4a5d7a;
+ 
+      --blue:    #3b82f6;
+      --green:   #10b981;
+      --blue-lt: #60a5fa;
+      --grn-lt:  #34d399;
+      --danger:  #f87171;
+ 
+      --grad: linear-gradient(135deg, var(--blue-lt), var(--grn-lt));
+      --grad-bg: linear-gradient(135deg, #0f1f3d 0%, #091b12 100%);
+ 
+      --radius:    12px;
+      --radius-lg: 20px;
+      --radius-xl: 28px;
+ 
+      --nav-h: 68px;
+      --shadow: 0 24px 64px rgba(0,0,0,0.5);
+      --glow-b: 0 0 40px rgba(59,130,246,0.25);
+      --glow-g: 0 0 40px rgba(16,185,129,0.25);
+ 
+      --ff-display: 'Syne', sans-serif;
+      --ff-body:    'DM Sans', sans-serif;
+    }
+ 
+    /* ─── RESET & BASE ──────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+ 
+    html { scroll-behavior: smooth; font-size: 16px; }
+ 
+    body {
+      font-family: var(--ff-body);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+ 
+    /* Animated grain overlay */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+      opacity: 0.022;
+      pointer-events: none;
+      z-index: 0;
+    }
+ 
+    a { color: inherit; text-decoration: none; }
+    button { font-family: var(--ff-body); cursor: pointer; border: none; }
+    img { max-width: 100%; display: block; }
+ 
+    .container {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+ 
+    /* Gradient text */
+    .grad-text {
+      background: var(--grad);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+ 
+    /* ─── SCROLL ANIMATION ──────────────────────────────────── */
+    .reveal {
+      opacity: 0;
+      transform: translateY(32px);
+      transition: opacity 0.7s ease, transform 0.7s ease;
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: none;
+    }
+    .reveal-delay-1 { transition-delay: 0.1s; }
+    .reveal-delay-2 { transition-delay: 0.2s; }
+    .reveal-delay-3 { transition-delay: 0.3s; }
+    .reveal-delay-4 { transition-delay: 0.4s; }
+    .reveal-delay-5 { transition-delay: 0.5s; }
+    .reveal-delay-6 { transition-delay: 0.6s; }
+ 
+    /* ─── NAVBAR ────────────────────────────────────────────── */
+    #navbar {
+      position: fixed; top: 0; left: 0; right: 0;
+      height: var(--nav-h);
+      z-index: 100;
+      transition: background 0.3s, backdrop-filter 0.3s, border-color 0.3s;
+    }
+    #navbar.scrolled {
+      background: rgba(8,13,24,0.88);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      display: flex; align-items: center; justify-content: space-between;
+      height: var(--nav-h);
+    }
+    .nav-brand {
+      display: flex; align-items: center; gap: 12px;
+      font-family: var(--ff-display);
+      font-size: 22px; font-weight: 800;
+    }
+    .nav-brand .logo-icon {
+      width: 40px; height: 40px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      transition: transform 0.3s;
+    }
+    .nav-brand:hover .logo-icon { transform: rotate(15deg) scale(1.05); }
+ 
+    .nav-links {
+      display: flex; align-items: center; gap: 8px;
+      list-style: none;
+    }
+    .nav-links a {
+      padding: 8px 14px;
+      font-size: 14px; font-weight: 500;
+      color: var(--text-muted);
+      border-radius: 8px;
+      transition: color 0.2s, background 0.2s;
+    }
+    .nav-links a:hover { color: var(--text); background: var(--surface); }
+ 
+    .nav-cta {
+      display: flex; align-items: center; gap: 10px;
+    }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      gap: 8px;
+      padding: 10px 22px;
+      font-size: 14px; font-weight: 600;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: none;
+    }
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover {
+      color: var(--text);
+      border-color: var(--border-hv);
+      background: var(--surface);
+    }
+    .btn-primary {
+      background: var(--grad);
+      color: #fff;
+      font-size: 14px; font-weight: 700;
+    }
+    .btn-primary:hover {
+      opacity: 0.9;
+      transform: translateY(-1px);
+      box-shadow: var(--glow-g);
+    }
+    .btn-lg {
+      padding: 14px 32px;
+      font-size: 16px;
+      border-radius: 12px;
+    }
+    .btn-outline {
+      background: transparent;
+      border: 1.5px solid var(--border-hv);
+      color: var(--text);
+    }
+    .btn-outline:hover {
+      border-color: var(--grn-lt);
+      color: var(--grn-lt);
+      background: rgba(16,185,129,0.05);
+    }
+ 
+    /* Hamburger */
+    .hamburger {
+      display: none;
+      flex-direction: column; gap: 5px;
+      background: none; padding: 8px;
+      border-radius: 8px;
+    }
+    .hamburger span {
+      display: block; width: 22px; height: 2px;
+      background: var(--text-muted);
+      transition: all 0.3s;
+    }
+    .hamburger.open span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+    .hamburger.open span:nth-child(2) { opacity: 0; }
+    .hamburger.open span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+ 
+    /* Mobile nav */
+    .mobile-nav {
+      display: none;
+      position: fixed; top: var(--nav-h); left: 0; right: 0;
+      background: rgba(8,13,24,0.97);
+      backdrop-filter: blur(24px);
+      border-bottom: 1px solid var(--border);
+      padding: 20px 24px;
+      flex-direction: column; gap: 4px;
+      z-index: 99;
+    }
+    .mobile-nav.open { display: flex; }
+    .mobile-nav a {
+      padding: 12px 16px;
+      font-size: 16px; font-weight: 500;
+      color: var(--text-muted);
+      border-radius: 10px;
+      transition: color 0.2s, background 0.2s;
+    }
+    .mobile-nav a:hover { color: var(--text); background: var(--surface); }
+    .mobile-nav .mobile-cta { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+ 
+    /* ─── HERO ──────────────────────────────────────────────── */
+    #hero {
+      min-height: 100vh;
+      display: flex; align-items: center;
+      padding-top: var(--nav-h);
+      position: relative;
+      overflow: hidden;
+    }
+ 
+    /* Mesh gradient blobs */
+    .blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.18;
+      pointer-events: none;
+    }
+    .blob-1 {
+      width: 600px; height: 600px;
+      background: radial-gradient(circle, #3b82f6, transparent);
+      top: -100px; left: -150px;
+    }
+    .blob-2 {
+      width: 500px; height: 500px;
+      background: radial-gradient(circle, #10b981, transparent);
+      bottom: -80px; right: -100px;
+    }
+    .blob-3 {
+      width: 350px; height: 350px;
+      background: radial-gradient(circle, #6366f1, transparent);
+      top: 40%; left: 40%;
+      opacity: 0.08;
+    }
+ 
+    /* Dot grid */
+    #hero::after {
+      content: '';
+      position: absolute; inset: 0;
+      background-image: radial-gradient(rgba(255,255,255,0.04) 1px, transparent 1px);
+      background-size: 28px 28px;
+      pointer-events: none;
+      mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black, transparent);
+    }
+ 
+    .hero-inner {
+      position: relative; z-index: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 80px;
+      align-items: center;
+      padding: 80px 0;
+    }
+ 
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px 6px 8px;
+      background: rgba(16,185,129,0.1);
+      border: 1px solid rgba(16,185,129,0.25);
+      border-radius: 100px;
+      font-size: 13px; font-weight: 500;
+      color: var(--grn-lt);
+      margin-bottom: 28px;
+    }
+    .hero-badge .dot {
+      width: 8px; height: 8px;
+      background: var(--grn-lt);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.5; transform: scale(0.8); }
+    }
+ 
+    .hero-title {
+      font-family: var(--ff-display);
+      font-size: clamp(40px, 5.5vw, 72px);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -1.5px;
+      margin-bottom: 24px;
+    }
+ 
+    .hero-desc {
+      font-size: 18px;
+      color: var(--text-muted);
+      line-height: 1.75;
+      max-width: 520px;
+      margin-bottom: 40px;
+    }
+ 
+    .hero-actions {
+      display: flex; align-items: center; gap: 14px;
+      flex-wrap: wrap;
+    }
+ 
+    .hero-trust {
+      margin-top: 56px;
+      display: flex; align-items: center; gap: 28px;
+      flex-wrap: wrap;
+    }
+    .trust-item {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 13px; color: var(--text-dim);
+    }
+    .trust-item .icon { font-size: 18px; }
+ 
+    /* Hero visual — phone mockup */
+    .hero-visual {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      position: relative;
+    }
+    .phone-shell {
+      width: 280px;
+      background: var(--bg2);
+      border: 1.5px solid var(--border);
+      border-radius: 36px;
+      padding: 18px 14px;
+      box-shadow: var(--shadow), var(--glow-g);
+      position: relative;
+      z-index: 2;
+    }
+    .phone-notch {
+      width: 80px; height: 10px;
+      background: var(--bg);
+      border-radius: 6px;
+      margin: 0 auto 16px;
+    }
+    .phone-screen {
+      background: linear-gradient(135deg, #0f1f3d 0%, #091b12 100%);
+      border-radius: 22px;
+      padding: 20px;
+      min-height: 460px;
+      overflow: hidden;
+    }
+    .ps-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 18px;
+    }
+    .ps-logo {
+      font-family: var(--ff-display);
+      font-size: 18px; font-weight: 800;
+      background: var(--grad);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .ps-status {
+      width: 8px; height: 8px;
+      background: var(--grn-lt);
+      border-radius: 50%;
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 2s infinite;
+    }
+    .ps-greeting {
+      font-size: 12px; color: rgba(255,255,255,0.5);
+      margin-bottom: 4px;
+    }
+    .ps-name {
+      font-family: var(--ff-display);
+      font-size: 16px; font-weight: 700;
+      margin-bottom: 20px;
+    }
+    .ps-card {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 10px;
+    }
+    .ps-card-label {
+      font-size: 10px; color: rgba(255,255,255,0.4);
+      text-transform: uppercase; letter-spacing: 0.8px;
+      margin-bottom: 6px;
+    }
+    .ps-card-val {
+      font-family: var(--ff-display);
+      font-size: 22px; font-weight: 700;
+      background: var(--grad);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .ps-req-btn {
+      width: 100%;
+      padding: 12px;
+      background: linear-gradient(135deg, #3b82f6, #10b981);
+      color: #fff;
+      border: none; border-radius: 12px;
+      font-family: var(--ff-display);
+      font-size: 13px; font-weight: 700;
+      cursor: pointer;
+      margin-top: 14px;
+      transition: opacity 0.2s;
+    }
+    .ps-req-btn:hover { opacity: 0.85; }
+    .ps-activity {
+      margin-top: 14px;
+    }
+    .ps-act-title {
+      font-size: 11px; color: rgba(255,255,255,0.4);
+      text-transform: uppercase; letter-spacing: 0.8px;
+      margin-bottom: 10px;
+    }
+    .ps-act-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px;
+      background: rgba(255,255,255,0.04);
+      border-radius: 10px;
+      margin-bottom: 8px;
+    }
+    .ps-act-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+    }
+    .ps-act-info { flex: 1; }
+    .ps-act-name { font-size: 11px; font-weight: 600; }
+    .ps-act-time { font-size: 10px; color: rgba(255,255,255,0.35); }
+    .ps-act-badge {
+      font-size: 9px; font-weight: 700;
+      padding: 3px 7px; border-radius: 6px;
+      text-transform: uppercase;
+    }
+    .badge-completed { background: rgba(16,185,129,0.15); color: var(--grn-lt); }
+    .badge-pending   { background: rgba(251,191,36,0.15);  color: #fbbf24; }
+    .badge-transit   { background: rgba(59,130,246,0.15);  color: var(--blue-lt); }
+ 
+    /* Floating cards around phone */
+    .float-card {
+      position: absolute;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-size: 13px;
+      z-index: 3;
+      backdrop-filter: blur(12px);
+    }
+    .float-card .fc-icon { font-size: 20px; margin-bottom: 4px; }
+    .float-card .fc-val {
+      font-family: var(--ff-display);
+      font-size: 18px; font-weight: 800;
+    }
+    .float-card .fc-lbl { font-size: 10px; color: var(--text-dim); }
+    .fc-left  { left: -90px; top: 30%; animation: float 5s ease-in-out infinite; }
+    .fc-right { right: -85px; top: 60%; animation: float 5s ease-in-out infinite 1.5s; }
+    .fc-top   { right: -60px; top: 12%; animation: float 5s ease-in-out infinite 0.8s; }
+ 
+    @keyframes float {
+      0%, 100% { transform: translateY(0); }
+      50%       { transform: translateY(-10px); }
+    }
+ 
+    /* ─── SECTION BASE ──────────────────────────────────────── */
+    section { padding: 100px 0; position: relative; }
+ 
+    .section-tag {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 12px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 2px;
+      color: var(--grn-lt);
+      margin-bottom: 14px;
+    }
+    .section-tag .tag-line {
+      display: inline-block;
+      width: 24px; height: 2px;
+      background: var(--grn-lt);
+      border-radius: 2px;
+    }
+ 
+    .section-title {
+      font-family: var(--ff-display);
+      font-size: clamp(28px, 4vw, 48px);
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.5px;
+      margin-bottom: 16px;
+    }
+ 
+    .section-desc {
+      font-size: 17px;
+      color: var(--text-muted);
+      max-width: 560px;
+      line-height: 1.8;
+    }
+ 
+    /* ─── ABOUT ─────────────────────────────────────────────── */
+    #about { background: var(--bg2); }
+ 
+    .about-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 80px;
+      align-items: center;
+    }
+ 
+    .about-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: 40px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      transition: border-color 0.3s, transform 0.3s;
+    }
+    .stat-card:hover {
+      border-color: var(--border-hv);
+      transform: translateY(-4px);
+    }
+    .stat-num {
+      font-family: var(--ff-display);
+      font-size: 36px; font-weight: 800;
+      background: var(--grad);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1;
+      margin-bottom: 6px;
+    }
+    .stat-lbl { font-size: 13px; color: var(--text-muted); }
+ 
+    /* Feature pills */
+    .feature-list {
+      list-style: none;
+      display: flex; flex-direction: column; gap: 14px;
+      margin-top: 32px;
+    }
+    .feature-list li {
+      display: flex; align-items: flex-start; gap: 14px;
+      font-size: 15px; color: var(--text-muted);
+    }
+    .feature-list .fi {
+      width: 32px; height: 32px; flex-shrink: 0;
+      background: rgba(16,185,129,0.1);
+      border: 1px solid rgba(16,185,129,0.2);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px;
+      margin-top: 2px;
+    }
+ 
+    /* ─── HOW IT WORKS ──────────────────────────────────────── */
+    #how {
+      background: var(--bg);
+      overflow: hidden;
+    }
+    .how-header { text-align: center; margin-bottom: 64px; }
+    .how-header .section-desc { margin: 0 auto; }
+ 
+    .steps-wrap {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2px;
+      position: relative;
+    }
+ 
+    /* Connecting line */
+    .steps-wrap::before {
+      content: '';
+      position: absolute;
+      top: 48px; left: calc(16.67% + 20px); right: calc(16.67% + 20px);
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--blue), var(--green), transparent);
+      z-index: 0;
+    }
+ 
+    .step-card {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 40px 32px;
+      text-align: center;
+      position: relative;
+      z-index: 1;
+      transition: border-color 0.3s, transform 0.3s, box-shadow 0.3s;
+      margin: 0 6px;
+    }
+    .step-card:hover {
+      border-color: var(--border-hv);
+      transform: translateY(-6px);
+      box-shadow: var(--shadow);
+    }
+ 
+    .step-num-wrap {
+      width: 64px; height: 64px;
+      margin: 0 auto 24px;
+      position: relative;
+    }
+    .step-num {
+      width: 64px; height: 64px;
+      border-radius: 50%;
+      background: var(--surface);
+      border: 2px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px;
+      position: relative; z-index: 1;
+      transition: border-color 0.3s;
+    }
+    .step-card:hover .step-num { border-color: var(--green); }
+    .step-badge {
+      position: absolute; top: -6px; right: -6px;
+      width: 24px; height: 24px;
+      background: var(--grad);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 800; color: #fff;
+    }
+ 
+    .step-card h3 {
+      font-family: var(--ff-display);
+      font-size: 20px; font-weight: 700;
+      margin-bottom: 12px;
+    }
+    .step-card p { font-size: 15px; color: var(--text-muted); line-height: 1.75; }
+ 
+    /* ─── FEATURES ──────────────────────────────────────────── */
+    #features { background: var(--bg2); }
+ 
+    .feat-header { margin-bottom: 56px; }
+ 
+    .feat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+    .feat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 32px 28px;
+      transition: border-color 0.3s, transform 0.3s, background 0.3s;
+    }
+    .feat-card:hover {
+      border-color: var(--border-hv);
+      background: var(--surface-hv);
+      transform: translateY(-4px);
+    }
+    .feat-icon {
+      width: 52px; height: 52px;
+      border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+      margin-bottom: 20px;
+    }
+    .fi-blue  { background: rgba(59,130,246,0.12); border: 1px solid rgba(59,130,246,0.2); }
+    .fi-green { background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.2); }
+    .fi-purple{ background: rgba(139,92,246,0.12); border: 1px solid rgba(139,92,246,0.2); }
+    .fi-amber { background: rgba(251,191,36,0.12); border: 1px solid rgba(251,191,36,0.2); }
+    .fi-pink  { background: rgba(244,114,182,0.12);border: 1px solid rgba(244,114,182,0.2);}
+    .fi-cyan  { background: rgba(34,211,238,0.12); border: 1px solid rgba(34,211,238,0.2); }
+ 
+    .feat-card h3 {
+      font-family: var(--ff-display);
+      font-size: 18px; font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .feat-card p { font-size: 14px; color: var(--text-muted); line-height: 1.75; }
+ 
+    /* Larger card spans */
+    .feat-card.wide { grid-column: span 2; }
+ 
+    /* ─── ROLES BAND ─────────────────────────────────────────── */
+    #roles {
+      background: var(--bg);
+      padding: 80px 0;
+    }
+    .roles-header { text-align: center; margin-bottom: 48px; }
+ 
+    .roles-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+    .role-card {
+      background: var(--grad-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 36px 28px;
+      text-align: center;
+      transition: border-color 0.3s, transform 0.3s;
+    }
+    .role-card:hover { border-color: var(--border-hv); transform: translateY(-6px); }
+    .role-icon {
+      font-size: 40px;
+      margin-bottom: 18px;
+      display: block;
+    }
+    .role-card h3 {
+      font-family: var(--ff-display);
+      font-size: 20px; font-weight: 800;
+      margin-bottom: 10px;
+    }
+    .role-card p { font-size: 14px; color: var(--text-muted); line-height: 1.7; margin-bottom: 20px; }
+    .role-tag {
+      display: inline-block;
+      padding: 4px 12px;
+      font-size: 11px; font-weight: 700;
+      border-radius: 100px;
+      text-transform: uppercase; letter-spacing: 0.8px;
+    }
+    .rt-customer { background: rgba(59,130,246,0.15); color: var(--blue-lt); }
+    .rt-collector{ background: rgba(16,185,129,0.15); color: var(--grn-lt); }
+    .rt-admin    { background: rgba(139,92,246,0.15); color: #a78bfa; }
+ 
+    /* ─── CONTACT ───────────────────────────────────────────── */
+    #contact {
+      background: var(--bg2);
+      overflow: hidden;
+    }
+    .contact-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 80px;
+      align-items: start;
+    }
+ 
+    .contact-info { padding-top: 8px; }
+ 
+    .contact-channels {
+      display: flex; flex-direction: column; gap: 16px;
+      margin-top: 36px;
+    }
+    .channel {
+      display: flex; align-items: center; gap: 16px;
+      padding: 18px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      transition: border-color 0.3s, background 0.3s;
+      text-decoration: none;
+    }
+    .channel:hover { border-color: var(--border-hv); background: var(--surface-hv); }
+    .ch-icon {
+      width: 44px; height: 44px; flex-shrink: 0;
+      border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+    }
+    .ch-blue   { background: rgba(59,130,246,0.1);  border: 1px solid rgba(59,130,246,0.2);  }
+    .ch-green  { background: rgba(37,211,102,0.1);  border: 1px solid rgba(37,211,102,0.2);  }
+    .ch-purple { background: rgba(139,92,246,0.1);  border: 1px solid rgba(139,92,246,0.2);  }
+    .ch-orange { background: rgba(249,115,22,0.1);  border: 1px solid rgba(249,115,22,0.2);  }
+ 
+    .ch-text .ch-lbl { font-size: 12px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.8px; }
+    .ch-text .ch-val { font-size: 15px; font-weight: 600; margin-top: 2px; }
+ 
+    /* Contact form */
+    .contact-form-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 36px 32px;
+    }
+    .form-title {
+      font-family: var(--ff-display);
+      font-size: 22px; font-weight: 800;
+      margin-bottom: 6px;
+    }
+    .form-sub { font-size: 14px; color: var(--text-muted); margin-bottom: 28px; }
+ 
+    .form-group { margin-bottom: 18px; }
+    .form-group label {
+      display: block;
+      font-size: 13px; font-weight: 600;
+      margin-bottom: 7px; color: var(--text-muted);
+    }
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+      width: 100%;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-family: var(--ff-body);
+      font-size: 14px; color: var(--text);
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .form-group input:focus,
+    .form-group select:focus,
+    .form-group textarea:focus {
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px rgba(16,185,129,0.1);
+    }
+    .form-group textarea { resize: vertical; min-height: 110px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .form-submit {
+      width: 100%; padding: 14px;
+      background: var(--grad);
+      color: #fff;
+      border: none; border-radius: 12px;
+      font-family: var(--ff-display);
+      font-size: 15px; font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.2s;
+      margin-top: 6px;
+    }
+    .form-submit:hover { opacity: 0.88; transform: translateY(-1px); }
+    .form-note { text-align: center; font-size: 12px; color: var(--text-dim); margin-top: 14px; }
+ 
+    /* Success message */
+    .form-success {
+      display: none;
+      text-align: center; padding: 30px 20px;
+    }
+    .form-success .fs-icon { font-size: 48px; margin-bottom: 16px; }
+    .form-success h3 {
+      font-family: var(--ff-display);
+      font-size: 20px; font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .form-success p { font-size: 14px; color: var(--text-muted); }
+ 
+    /* ─── CTA BANNER ─────────────────────────────────────────── */
+    #cta-banner {
+      padding: 80px 0;
+      background: var(--bg);
+    }
+    .cta-inner {
+      background: linear-gradient(135deg, #0f2048, #062b1a);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 64px 80px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .cta-inner::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: radial-gradient(circle at 30% 50%, rgba(59,130,246,0.12), transparent 60%),
+                  radial-gradient(circle at 70% 50%, rgba(16,185,129,0.12), transparent 60%);
+    }
+    .cta-inner > * { position: relative; z-index: 1; }
+    .cta-inner h2 {
+      font-family: var(--ff-display);
+      font-size: clamp(28px, 4vw, 48px);
+      font-weight: 800;
+      line-height: 1.15;
+      margin-bottom: 16px;
+    }
+    .cta-inner p { font-size: 18px; color: var(--text-muted); margin-bottom: 36px; }
+    .cta-btns { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
+ 
+    /* ─── FOOTER ────────────────────────────────────────────── */
+    #footer {
+      background: #04080f;
+      border-top: 1px solid var(--border);
+      padding: 64px 0 32px;
+    }
+    .footer-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr 1fr;
+      gap: 48px;
+      margin-bottom: 56px;
+    }
+    .footer-brand .fb-logo {
+      display: flex; align-items: center; gap: 10px;
+      font-family: var(--ff-display);
+      font-size: 20px; font-weight: 800;
+      margin-bottom: 14px;
+    }
+    .fb-logo .fi { font-size: 24px; }
+    .footer-brand p {
+      font-size: 14px; color: var(--text-dim); line-height: 1.75;
+      margin-bottom: 24px; max-width: 280px;
+    }
+    .social-links { display: flex; gap: 10px; }
+    .social-link {
+      width: 38px; height: 38px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px;
+      transition: background 0.2s, border-color 0.2s, transform 0.2s;
+    }
+    .social-link:hover {
+      background: var(--surface-hv);
+      border-color: var(--border-hv);
+      transform: translateY(-2px);
+    }
+ 
+    .footer-col h4 {
+      font-family: var(--ff-display);
+      font-size: 13px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 1.2px;
+      color: var(--text);
+      margin-bottom: 18px;
+    }
+    .footer-col ul { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+    .footer-col a {
+      font-size: 14px; color: var(--text-dim);
+      transition: color 0.2s;
+    }
+    .footer-col a:hover { color: var(--grn-lt); }
+ 
+    .footer-bottom {
+      border-top: 1px solid var(--border);
+      padding-top: 28px;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 12px;
+    }
+    .footer-copy { font-size: 13px; color: var(--text-dim); }
+    .footer-links { display: flex; gap: 20px; }
+    .footer-links a { font-size: 13px; color: var(--text-dim); transition: color 0.2s; }
+    .footer-links a:hover { color: var(--text); }
+ 
+    /* ─── PROBLEM BANNER ─────────────────────────────────────── */
+    #problem {
+      background: rgba(248,113,113,0.05);
+      border-top: 1px solid rgba(248,113,113,0.1);
+      border-bottom: 1px solid rgba(248,113,113,0.1);
+      padding: 20px 0;
+      text-align: center;
+    }
+    .problem-inner {
+      display: flex; align-items: center; justify-content: center; gap: 12px;
+      flex-wrap: wrap;
+    }
+    .problem-inner .pi-text { font-size: 14px; color: var(--text-muted); }
+    .problem-inner a {
+      font-size: 14px; font-weight: 600; color: var(--danger);
+      border-bottom: 1px dashed var(--danger);
+      padding-bottom: 1px;
+    }
+ 
+    /* ─── RESPONSIVE ─────────────────────────────────────────── */
+    @media (max-width: 1024px) {
+      .fc-left, .fc-right, .fc-top { display: none; }
+      .feat-grid { grid-template-columns: 1fr 1fr; }
+      .feat-card.wide { grid-column: span 1; }
+    }
+ 
+    @media (max-width: 768px) {
+      section { padding: 72px 0; }
+ 
+      .nav-links { display: none; }
+      .nav-cta   { display: none; }
+      .hamburger { display: flex; }
+ 
+      .hero-inner {
+        grid-template-columns: 1fr;
+        gap: 60px;
+        padding: 60px 0;
+        text-align: center;
+      }
+      .hero-desc, .hero-actions { margin-left: auto; margin-right: auto; }
+      .hero-actions { justify-content: center; }
+      .hero-trust { justify-content: center; }
+      .hero-visual { display: none; }
+ 
+      .about-grid       { grid-template-columns: 1fr; gap: 48px; }
+      .steps-wrap       { grid-template-columns: 1fr; }
+      .steps-wrap::before { display: none; }
+      .feat-grid        { grid-template-columns: 1fr; }
+      .roles-grid       { grid-template-columns: 1fr; }
+      .contact-grid     { grid-template-columns: 1fr; gap: 48px; }
+      .footer-grid      { grid-template-columns: 1fr 1fr; }
+      .cta-inner        { padding: 48px 24px; }
+      .form-row         { grid-template-columns: 1fr; }
+    }
+ 
+    @media (max-width: 480px) {
+      .footer-grid      { grid-template-columns: 1fr; }
+      .footer-bottom    { flex-direction: column; text-align: center; }
+      .footer-links     { justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+ 
+  <!-- ─── NAVBAR ─────────────────────────────────────────── -->
+  <nav id="navbar">
+    <div class="container">
+      <div class="nav-inner">
+        <a href="#hero" class="nav-brand">
+          <div class="logo-icon">♻️</div>
+          <span class="grad-text">iSUKURa</span>
+        </a>
+ 
+        <ul class="nav-links">
+          <li><a href="#about">About</a></li>
+          <li><a href="#how">How It Works</a></li>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#roles">For You</a></li>
+          <li><a href="#contact">Contact</a></li>
+        </ul>
+ 
+        <div class="nav-cta">
+          <a href="{% url 'login' %}" class="btn btn-ghost">Sign In</a>
+          <a href="{% url 'login' %}" class="btn btn-primary">Get Started →</a>
+        </div>
+ 
+        <button class="hamburger" id="hamburger" aria-label="Menu" onclick="toggleMobileNav()">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </nav>
+ 
+  <!-- Mobile Nav -->
+  <div class="mobile-nav" id="mobileNav">
+    <a href="#about"    onclick="closeMobileNav()">About</a>
+    <a href="#how"      onclick="closeMobileNav()">How It Works</a>
+    <a href="#features" onclick="closeMobileNav()">Features</a>
+    <a href="#roles"    onclick="closeMobileNav()">For You</a>
+    <a href="#contact"  onclick="closeMobileNav()">Contact & Support</a>
+    <div class="mobile-cta">
+      <a href="{% url 'login' %}"    class="btn btn-ghost"   style="justify-content:center;">Sign In</a>
+      <a href="/register" class="btn btn-primary" style="justify-content:center;">Get Started →</a>
+    </div>
+  </div>
+ 
+  <!-- ─── HERO ───────────────────────────────────────────── -->
+  <section id="hero">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+ 
+    <div class="container">
+      <div class="hero-inner">
+ 
+        <!-- Left -->
+        <div>
+          <div class="hero-badge reveal">
+            <span class="dot"></span>
+            Live in Kigali, Rwanda · Serving 3 Districts
+          </div>
+ 
+          <h1 class="hero-title reveal reveal-delay-1">
+            Clean City.<br/>
+            <span class="grad-text">On Your Terms.</span>
+          </h1>
+ 
+          <p class="hero-desc reveal reveal-delay-2">
+            iSUKURa connects Kigali residents with certified waste collectors in real time.
+            Request a pickup, track your collector, and help build a cleaner Rwanda —
+            all from your phone.
+          </p>
+ 
+          <div class="hero-actions reveal reveal-delay-3">
+            <a href="{% url 'login' %}" class="btn btn-primary btn-lg">Get Started Free →</a>
+            <a href="#how"      class="btn btn-outline btn-lg">See How It Works</a>
+          </div>
+ 
+          <div class="hero-trust reveal reveal-delay-4">
+            <div class="trust-item"><span class="icon">✅</span> No cash needed</div>
+            <div class="trust-item"><span class="icon">📍</span> Real-time tracking</div>
+            <div class="trust-item"><span class="icon">🔒</span> OTP-secured login</div>
+          </div>
+        </div>
+ 
+        <!-- Right — phone mockup -->
+        <div class="hero-visual reveal reveal-delay-2">
+ 
+          <!-- Floating cards -->
+          <div class="float-card fc-left">
+            <div class="fc-icon">🗑️</div>
+            <div class="fc-val grad-text">48</div>
+            <div class="fc-lbl">Pickups Today</div>
+          </div>
+          <div class="float-card fc-right">
+            <div class="fc-icon">⭐</div>
+            <div class="fc-val grad-text">4.9</div>
+            <div class="fc-lbl">Avg. Rating</div>
+          </div>
+          <div class="float-card fc-top">
+            <div class="fc-icon">🌿</div>
+            <div class="fc-val grad-text">2.1t</div>
+            <div class="fc-lbl">Waste Collected</div>
+          </div>
+ 
+          <div class="phone-shell">
+            <div class="phone-notch"></div>
+            <div class="phone-screen">
+              <div class="ps-header">
+                <div class="ps-logo">iSUKURa</div>
+                <div class="ps-status"></div>
+              </div>
+              <div class="ps-greeting">Good morning,</div>
+              <div class="ps-name">Amahoro, Uwase! 👋</div>
+ 
+              <div class="ps-card">
+                <div class="ps-card-label">Active Requests</div>
+                <div class="ps-card-val">3</div>
+              </div>
+              <div class="ps-card">
+                <div class="ps-card-label">Collector ETA</div>
+                <div class="ps-card-val" style="font-size:16px;">~12 min away</div>
+              </div>
+ 
+              <button class="ps-req-btn">+ Request New Pickup</button>
+ 
+              <div class="ps-activity">
+                <div class="ps-act-title">Recent Activity</div>
+                <div class="ps-act-item">
+                  <div class="ps-act-dot" style="background:#34d399;"></div>
+                  <div class="ps-act-info">
+                    <div class="ps-act-name">General Waste</div>
+                    <div class="ps-act-time">Today, 07:30 AM</div>
+                  </div>
+                  <div class="ps-act-badge badge-completed">Done</div>
+                </div>
+                <div class="ps-act-item">
+                  <div class="ps-act-dot" style="background:#60a5fa;"></div>
+                  <div class="ps-act-info">
+                    <div class="ps-act-name">Recycling Bundle</div>
+                    <div class="ps-act-time">Yesterday, 2:00 PM</div>
+                  </div>
+                  <div class="ps-act-badge badge-transit">In Transit</div>
+                </div>
+                <div class="ps-act-item">
+                  <div class="ps-act-dot" style="background:#fbbf24;"></div>
+                  <div class="ps-act-info">
+                    <div class="ps-act-name">Organic Waste</div>
+                    <div class="ps-act-time">Mon, 9:00 AM</div>
+                  </div>
+                  <div class="ps-act-badge badge-pending">Pending</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+ 
+      </div>
+    </div>
+  </section>
+ 
+  <!-- ─── ABOUT ──────────────────────────────────────────── -->
+  <section id="about">
+    <div class="container">
+      <div class="about-grid">
+ 
+        <div>
+          <div class="section-tag reveal"><span class="tag-line"></span>About iSUKURa</div>
+          <h2 class="section-title reveal reveal-delay-1">
+            Rwanda's First On-Demand<br/>
+            <span class="grad-text">Waste Collection Platform</span>
+          </h2>
+          <p class="section-desc reveal reveal-delay-2">
+            iSUKURa (Kinyarwanda for <em>"cleanliness"</em>) is a digital platform
+            connecting households and businesses in Kigali to a network of verified
+            waste collectors. We make responsible waste disposal as easy as sending
+            a text message.
+          </p>
+ 
+          <ul class="feature-list reveal reveal-delay-3">
+            <li>
+              <div class="fi">📱</div>
+              <div><strong>Mobile-first experience</strong> — request pickups via phone number with OTP authentication, no email required.</div>
+            </li>
+            <li>
+              <div class="fi">📍</div>
+              <div><strong>Live tracking</strong> — know exactly when your collector will arrive, updated in real time.</div>
+            </li>
+            <li>
+              <div class="fi">🇷🇼</div>
+              <div><strong>Rwanda-built</strong> — designed for local infrastructure, mobile money payments, and Kigali's geography.</div>
+            </li>
+            <li>
+              <div class="fi">♻️</div>
+              <div><strong>Eco-impact reports</strong> — see the environmental footprint you're helping reduce each month.</div>
+            </li>
+          </ul>
+        </div>
+ 
+        <div>
+          <div class="about-stats">
+            <div class="stat-card reveal">
+              <div class="stat-num">3+</div>
+              <div class="stat-lbl">Kigali Districts Covered</div>
+            </div>
+            <div class="stat-card reveal reveal-delay-1">
+              <div class="stat-num">3+</div>
+              <div class="stat-lbl">Verified Collectors</div>
+            </div>
+            <div class="stat-card reveal reveal-delay-2">
+              <div class="stat-num">4.9★</div>
+              <div class="stat-lbl">Average User Rating</div>
+            </div>
+            <div class="stat-card reveal reveal-delay-3">
+              <div class="stat-num">2,400+</div>
+              <div class="stat-lbl">Pickups Completed</div>
+            </div>
+          </div>
+ 
+          <div class="stat-card reveal reveal-delay-4" style="margin-top:16px; border-color: rgba(16,185,129,0.25);">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <span style="font-size:28px;">🌱</span>
+              <div>
+                <div class="stat-num" style="font-size:24px;">2.1 tonnes</div>
+                <div class="stat-lbl">Waste diverted from illegal dumpsites this month</div>
+              </div>
+            </div>
+          </div>
+        </div>
+ 
+      </div>
+    </div>
+  </section>
+ 
+  <!-- ─── HOW IT WORKS ───────────────────────────────────── -->
+  <section id="how">
+    <div class="container">
+      <div class="how-header">
+        <div class="section-tag reveal" style="justify-content:center;"><span class="tag-line"></span>How It Works<span class="tag-line"></span></div>
+        <h2 class="section-title reveal reveal-delay-1">Ready in 3 Simple Steps</h2>
+        <p class="section-desc reveal reveal-delay-2">
+          From request to collection — iSUKURa handles everything so you can focus on what matters.
+        </p>
+      </div>
+ 
+      <div class="steps-wrap">
+ 
+        <div class="step-card reveal">
+          <div class="step-num-wrap">
+            <div class="step-num">📲</div>
+            <div class="step-badge">1</div>
+          </div>
+          <h3>Sign in & Verify</h3>
+          <p>Sign up with your phone number. Receive a one-time code (OTP) to verify your identity instantly — no email, no password to remember.</p>
+        </div>
+ 
+        <div class="step-card reveal reveal-delay-2">
+          <div class="step-num-wrap">
+            <div class="step-num">📦</div>
+            <div class="step-badge">2</div>
+          </div>
+          <h3>Request a Pickup</h3>
+          <p>Choose your waste type, specify your location on the map, and select a convenient pickup window. The system instantly matches you with the nearest available collector.</p>
+        </div>
+ 
+        <div class="step-card reveal reveal-delay-4">
+          <div class="step-num-wrap">
+            <div class="step-num">✅</div>
+            <div class="step-badge">3</div>
+          </div>
+          <h3>Track & Confirm</h3>
+          <p>Follow your collector in real time, get SMS alerts when they're close, and confirm pickup completion. Receive an eco-impact summary for every pickup.</p>
+        </div>
+ 
+      </div>
+    </div>
+  </section>
+ 
+  <!-- ─── FEATURES ───────────────────────────────────────── -->
+  <section id="features">
+    <div class="container">
+      <div class="feat-header">
+        <div class="section-tag reveal"><span class="tag-line"></span>Platform Features</div>
+        <h2 class="section-title reveal reveal-delay-1">
+          Everything You Need,<br/><span class="grad-text">Nothing You Don't</span>
+        </h2>
+      </div>
+ 
+      <div class="feat-grid">
+ 
+        <div class="feat-card wide reveal">
+          <div class="feat-icon fi-green">🗺️</div>
+          <h3>Live Map & Real-Time Tracking</h3>
+          <p>See your collector's exact location on an interactive map powered by GPS. Estimated arrival times update every 30 seconds so you're never left guessing. Collectors also see optimised routing to reduce fuel use and collection time.</p>
+        </div>
+ 
+        <div class="feat-card reveal reveal-delay-2">
+          <div class="feat-icon fi-blue">🔔</div>
+          <h3>Smart Alerts</h3>
+          <p>Get SMS and in-app notifications at every stage — request confirmed, collector dispatched, and pickup completed. Never miss a collection window again.</p>
+        </div>
+ 
+        <div class="feat-card reveal reveal-delay-3">
+          <div class="feat-icon fi-cyan">♻️</div>
+          <h3>Waste Type Classification</h3>
+          <p>Log general, organic, recyclable, or hazardous waste categories. Proper routing ensures each waste stream reaches the right facility.</p>
+        </div>
+ 
+        <div class="feat-card reveal">
+          <div class="feat-icon fi-pink">📱</div>
+          <h3>Mobile-First Design</h3>
+          <p>Built for smartphones first, iSUKURa works seamlessly on 2G/3G networks, making it accessible to all Kigali residents regardless of connection speed.</p>
+        </div>
+ 
+        <div class="feat-card reveal reveal-delay-2">
+          <div class="feat-icon fi-blue">🛣️</div>
+          <h3>Pickup Request Management</h3>
+          <p>Schedule one-off or recurring pickups, cancel or modify before confirmation, and keep a full history of all your past collections.</p>
+        </div>
+ 
+        <div class="feat-card wide reveal reveal-delay-3">
+          <div class="feat-icon fi-green">🤝</div>
+          <h3>Collector Management & Onboarding</h3>
+          <p>Collectors register with their zone and capacity details. The platform automatically assigns requests based on proximity and load balancing. Performance scores, completion rates, and customer ratings help maintain service quality across every district.</p>
+        </div>
+ 
+      </div>
+    </div>
+  </section>
+ 
+  <!-- ─── ROLES ───────────────────────────────────────────── -->
+  <section id="roles">
+    <div class="container">
+      <div class="roles-header">
+        <div class="section-tag reveal" style="justify-content:center;"><span class="tag-line"></span>Built For Everyone<span class="tag-line"></span></div>
+        <h2 class="section-title reveal reveal-delay-1">One Platform, Three Roles</h2>
+        <p class="section-desc reveal reveal-delay-2" style="margin:0 auto;">
+          Whether you're a resident, a professional collector, or a city administrator — iSUKURa has a tailored experience for you.
+        </p>
+      </div>
+ 
+      <div class="roles-grid">
+        <div class="role-card reveal">
+          <span class="role-icon">🏠</span>
+          <h3>Residents & Businesses</h3>
+          <p>Request pickups anytime, track your collector live, review past collections, and monitor your personal environmental impact. Quick, simple, and reliable.</p>
+          <span class="role-tag rt-customer">Customer</span>
+        </div>
+        <div class="role-card reveal reveal-delay-2">
+          <span class="role-icon">🚛</span>
+          <h3>Waste Collectors</h3>
+          <p>Receive assigned pickup jobs, navigate optimised routes, update job status in real time, and build your reputation through customer ratings.</p>
+          <span class="role-tag rt-collector">Collector</span>
+        </div>
+        <div class="role-card reveal reveal-delay-4">
+          <span class="role-icon">🏛️</span>
+          <h3>City Administrators</h3>
+          <p>Monitor district-level waste flows, manage collector fleets, respond to escalations, and generate reports for REMA compliance and policy planning.</p>
+          <span class="role-tag rt-admin">Admin</span>
+        </div>
+      </div>
+    </div>
+  </section>
+ 
+  <!-- ─── CONTACT ─────────────────────────────────────────── -->
+  <section id="contact">
+    <div class="container">
+      <div class="contact-grid">
+ 
+        <!-- Info side -->
+        <div class="contact-info">
+          <div class="section-tag reveal"><span class="tag-line"></span>Contact & Support</div>
+          <h2 class="section-title reveal reveal-delay-1">We're Here to Help</h2>
+          <p class="section-desc reveal reveal-delay-2">
+            Have a question, experiencing an issue, or want to bring iSUKURa to your district?
+            Reach out through any of the channels below and our team will respond within 24 hours.
+          </p>
+ 
+          <div class="contact-channels reveal reveal-delay-3">
+ 
+            <a href="tel:+250788000000" class="channel">
+              <div class="ch-icon ch-blue">📞</div>
+              <div class="ch-text">
+                <div class="ch-lbl">Phone Support</div>
+                <div class="ch-val">+250 788 000 000</div>
+              </div>
+            </a>
+ 
+            <a href="https://wa.me/250788000000" target="_blank" class="channel">
+              <div class="ch-icon ch-green">💬</div>
+              <div class="ch-text">
+                <div class="ch-lbl">WhatsApp</div>
+                <div class="ch-val">Chat with us instantly</div>
+              </div>
+            </a>
+ 
+            <a href="mailto:support@isukura.rw" class="channel">
+              <div class="ch-icon ch-purple">✉️</div>
+              <div class="ch-text">
+                <div class="ch-lbl">Email</div>
+                <div class="ch-val">support@isukura.rw</div>
+              </div>
+            </a>
+ 
+            <a href="https://twitter.com/isukura_rw" target="_blank" class="channel">
+              <div class="ch-icon ch-orange">🐦</div>
+              <div class="ch-text">
+                <div class="ch-lbl">Twitter / X</div>
+                <div class="ch-val">@isukura_rw</div>
+              </div>
+            </a>
+ 
+          </div>
+ 
+          <div style="margin-top:28px; padding:20px; background: rgba(248,113,113,0.05); border:1px solid rgba(248,113,113,0.15); border-radius:14px;">
+            <div style="font-weight:700; font-size:15px; margin-bottom:6px;">⚠️ Report a Problem</div>
+            <p style="font-size:14px; color:var(--text-muted);">
+              Collector didn't show up? Pickup logged incorrectly? Use the form →
+              or email <a href="mailto:report@isukura.rw" style="color:var(--danger);">report@isukura.rw</a>
+              for urgent issues.
+            </p>
+          </div>
+        </div>
+ 
+        <!-- Form side -->
+        <div class="contact-form-wrap reveal reveal-delay-2">
+          <div id="formArea">
+            <div class="form-title">Send Us a Message</div>
+            <div class="form-sub">We'll get back to you within 24 hours, usually much sooner.</div>
+ 
+            <div class="form-row">
+              <div class="form-group">
+                <label>Full Name</label>
+                <input type="text" id="fname" placeholder="Uwase Amahoro" />
+              </div>
+              <div class="form-group">
+                <label>Phone Number</label>
+                <input type="tel" id="fphone" placeholder="+250 78x xxx xxx" />
+              </div>
+            </div>
+ 
+            <div class="form-group">
+              <label>Email (optional)</label>
+              <input type="email" id="femail" placeholder="you@example.com" />
+            </div>
+ 
+            <div class="form-group">
+              <label>Subject</label>
+              <select id="fsubject">
+                <option value="">— Select a topic —</option>
+                <option>Request not completed</option>
+                <option>Collector behaviour issue</option>
+                <option>Account / login problem</option>
+                <option>Payment / billing</option>
+                <option>Partnership / expansion</option>
+                <option>General enquiry</option>
+                <option>Report a problem</option>
+              </select>
+            </div>
+ 
+            <div class="form-group">
+              <label>Message</label>
+              <textarea id="fmessage" placeholder="Describe your issue or question in detail…"></textarea>
+            </div>
+ 
+            <button class="form-submit" onclick="submitForm()">Send Message →</button>
+            <p class="form-note">🔒 Your information is never shared with third parties.</p>
+          </div>
+ 
+          <div class="form-success" id="formSuccess">
+            <div class="fs-icon">✅</div>
+            <h3>Message Sent!</h3>
+            <p>Thanks for reaching out. Our team will respond to your query within 24 hours. Check your phone for a confirmation SMS.</p>
+          </div>
+        </div>
+ 
+      </div>
+    </div>
+  </section>
+ 
+  <!-- ─── CTA BANNER ────────────────────────────────────── -->
+  <section id="cta-banner">
+    <div class="container">
+      <div class="cta-inner reveal">
+        <h2>Ready for a Cleaner Kigali?</h2>
+        <p>Join thousands of residents and collectors building a sustainable city — one pickup at a time.</p>
+        <div class="cta-btns">
+          <a href="/login"    class="btn btn-outline btn-lg">Sign In</a>
+        </div>
+      </div>
+    </div>
+  </section>
+ 
+  <!-- ─── FOOTER ─────────────────────────────────────────── -->
+  <footer id="footer">
+    <div class="container">
+      <div class="footer-grid">
+ 
+        <div class="footer-brand">
+          <div class="fb-logo">
+            <span class="fi">♻️</span>
+            <span class="grad-text">iSUKURa</span>
+          </div>
+          <p>On-demand waste collection for Kigali. Connecting residents to certified collectors for a cleaner, greener Rwanda.</p>
+          <div class="social-links">
+            <a href="#" class="social-link" title="Twitter">𝕏</a>
+            <a href="#" class="social-link" title="WhatsApp">💬</a>
+            <a href="#" class="social-link" title="Facebook">f</a>
+            <a href="#" class="social-link" title="Instagram">📷</a>
+          </div>
+        </div>
+ 
+        <div class="footer-col">
+          <h4>Platform</h4>
+          <ul>
+            <li><a href="#about">About iSUKURa</a></li>
+            <li><a href="#how">How It Works</a></li>
+            <li><a href="#features">Features</a></li>
+            <li><a href="#roles">For Collectors</a></li>
+            <li><a href="/register">Create Account</a></li>
+          </ul>
+        </div>
+ 
+        <div class="footer-col">
+          <h4>Support</h4>
+          <ul>
+            <li><a href="#contact">Help Centre</a></li>
+            <li><a href="mailto:report@isukura.rw">Report a Problem</a></li>
+            <li><a href="mailto:support@isukura.rw">Contact Us</a></li>
+            <li><a href="#">Collector Guidelines</a></li>
+            <li><a href="#">FAQ</a></li>
+          </ul>
+        </div>
+ 
+        <div class="footer-col">
+          <h4>Legal</h4>
+          <ul>
+            <li><a href="#">Privacy Policy</a></li>
+            <li><a href="#">Terms of Service</a></li>
+            <li><a href="#">Cookie Policy</a></li>
+            <li><a href="#">REMA Compliance</a></li>
+          </ul>
+        </div>
+ 
+      </div>
+ 
+      <div class="footer-bottom">
+        <div class="footer-copy">© 2025 iSUKURa. Built with RH Group in Kigali, Rwanda.</div>
+        <div class="footer-links">
+          <a href="#">Privacy Policy</a>
+          <a href="#">Terms</a>
+          <a href="#contact">Support</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+ 
+  <!-- ─── SCRIPTS ─────────────────────────────────────────── -->
+  <script>
+    /* Navbar scroll effect */
+    const navbar = document.getElementById('navbar');
+    window.addEventListener('scroll', () => {
+      navbar.classList.toggle('scrolled', window.scrollY > 20);
+    }, { passive: true });
+ 
+    /* Mobile nav */
+    let mobileOpen = false;
+    function toggleMobileNav() {
+      mobileOpen = !mobileOpen;
+      document.getElementById('mobileNav').classList.toggle('open', mobileOpen);
+      document.getElementById('hamburger').classList.toggle('open', mobileOpen);
+    }
+    function closeMobileNav() {
+      mobileOpen = false;
+      document.getElementById('mobileNav').classList.remove('open');
+      document.getElementById('hamburger').classList.remove('open');
+    }
+ 
+    /* Scroll reveal */
+    const reveals = document.querySelectorAll('.reveal');
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(e => {
+        if (e.isIntersecting) {
+          e.target.classList.add('visible');
+          observer.unobserve(e.target);
+        }
+      });
+    }, { threshold: 0.12 });
+    reveals.forEach(el => observer.observe(el));
+ 
+    /* Mark hero items visible immediately */
+    document.querySelectorAll('#hero .reveal').forEach(el => {
+      setTimeout(() => el.classList.add('visible'), 100);
+    });
+ 
+    /* Smooth anchor links */
+    document.querySelectorAll('a[href^="#"]').forEach(a => {
+      a.addEventListener('click', e => {
+        const id = a.getAttribute('href').slice(1);
+        const el = document.getElementById(id);
+        if (el) {
+          e.preventDefault();
+          const top = el.getBoundingClientRect().top + scrollY - 72;
+          window.scrollTo({ top, behavior: 'smooth' });
+        }
+      });
+    });
+ 
+    /* Contact form */
+    function submitForm() {
+      const name    = document.getElementById('fname').value.trim();
+      const phone   = document.getElementById('fphone').value.trim();
+      const subject = document.getElementById('fsubject').value;
+      const message = document.getElementById('fmessage').value.trim();
+ 
+      if (!name || !phone || !subject || !message) {
+        alert('Please fill in all required fields (name, phone, subject, and message).');
+        return;
+      }
+ 
+      document.getElementById('formArea').style.display = 'none';
+      document.getElementById('formSuccess').style.display = 'block';
+    }
+  </script>
+</body>
+</html>
+ 
